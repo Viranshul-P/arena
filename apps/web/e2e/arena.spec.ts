@@ -1,0 +1,118 @@
+import { readFileSync } from 'node:fs'
+import { createHost, loadBot } from '@arena/runner'
+import { expect, test, type Page } from '@playwright/test'
+
+/** Opens the practice page with this code already saved, and waits for its first match. */
+async function play(page: Page, code?: string, query = '') {
+  await page.addInitScript((c) => c && localStorage.setItem('arena.code', JSON.stringify(c)), code)
+  await page.goto(`/play${query}`)
+  await expect(page.getByRole('slider', { name: 'Turn' })).toBeVisible()
+}
+async function saveReplay(page: Page) {
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save replay' }).click()])
+  return download.path()
+}
+
+test('the landing page plays a live match without errors', async ({ page }) => {
+  const problems: string[] = []
+  page.on('pageerror', (e) => problems.push(e.message))
+  page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
+  await page.goto('/')
+  await expect(page.getByText(/out on turn/).first()).toBeVisible()
+  expect(problems).toEqual([])
+})
+
+test('browser and Node give identical hashes @engine', async ({ page }) => {
+  // Uses dice, sorting, floats and a few hundred ticks a turn, the likeliest things to drift.
+  const code = `${loadBot('flood').code}
+const plan = act
+act = (o) => {
+  let sum = 0
+  for (let i = 1; i < 20000; i++) sum += Math.sin(i) * Math.pow(i, 0.3)
+  return Math.random() < 0.15 + (Math.floor(sum) % 7) / 100 ? ['up', 'down', 'left', 'right'].sort(() => Math.random() - 0.5)[0] : plan(o)
+}`
+  await play(page, code, '?vs=flood')
+  const host = createHost()
+  for (let match = 0; match < 3; match++) {
+    const replay = JSON.parse(readFileSync(await saveReplay(page), 'utf8'))
+    const node = await host.run({
+      game: 'snake-royale',
+      seed: replay.seed,
+      bots: [{ name: 'You', code }, loadBot('random'), loadBot('random'), loadBot('flood')],
+    })
+    if (node.status !== 'done') throw new Error(node.reason)
+    expect(replay.hashes.length).toBeGreaterThan(10)
+    expect(replay).toEqual(node.report.replay)
+    const label = await page.getByRole('slider').getAttribute('max')
+    expect(Number(label)).toBe(replay.actions.length)
+    await page.getByRole('button', { name: 'Run match' }).click()
+    await expect(page.getByRole('button', { name: 'Run match' })).toBeEnabled()
+  }
+  host.close()
+})
+
+for (const [name, code, message] of [
+  ['infinite loop', 'function act() { while (true); }', /Took too long/],
+  ['memory bomb', 'function act() { const a = []; while (true) a.push(new Uint8Array(1e5)) }', /out of memory/],
+  ['network call', 'function act() { fetch("https://bot.invalid/leak"); return "up" }', /'fetch' is not defined/],
+] as const) {
+  test(`a bot with an ${name} is contained`, async ({ page }) => {
+    const outside: string[] = []
+    page.on('request', (r) => !/^(http:\/\/localhost|blob:|data:)/.test(r.url()) && outside.push(r.url()))
+    await play(page, code)
+    await expect(page.getByText(message).first()).toBeVisible()
+    await expect(page.getByText(/Third strike/)).toBeVisible()
+    expect(outside).toEqual([])
+  })
+}
+
+test('a beginner can follow the TRY THIS comment in the editor', async ({ page }) => {
+  await play(page)
+  const editor = page.locator('.monaco')
+  await editor.getByText('TRY THIS').click()
+  for (let line = 0; line < 2; line++) {
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Home')
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Delete')
+  }
+  await page.keyboard.press('Control+Enter')
+  await expect(page.locator('.goals .done')).toHaveCount(2)
+  // The editor must not flag the starter bot's own code as wrong.
+  await expect(editor.locator('.squiggly-error')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Run 20' }).click()
+  await expect(page.getByText(/Your snake won \d+ of 20 matches/)).toBeVisible()
+  await page.reload()
+  await expect(editor).toContainText('const food = nearest')
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('arena.code')!))).not.toContain('// const food')
+})
+
+test('replay files open, and edited ones are refused', async ({ page }) => {
+  await play(page)
+  const file = await saveReplay(page)
+  const replay = JSON.parse(readFileSync(file, 'utf8'))
+  await page.goto('/replay')
+  await page.getByLabel('Open replay file').setInputFiles(file)
+  await expect(page.getByRole('slider', { name: 'Turn' })).toBeVisible()
+  replay.result.places.reverse()
+  replay.hashes[3] = '0'
+  await page
+    .getByLabel('Open replay file')
+    .setInputFiles({ name: 'edited.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(replay)) })
+  await expect(page.getByRole('alert')).toContainText('does not match the game at turn 3')
+})
+
+test('every page fits a phone, and code can be edited there @phone', async ({ page }) => {
+  for (const path of ['/', '/replay', '/play']) {
+    await page.goto(path)
+    await expect(page.getByRole('link', { name: 'Arena' })).toBeVisible()
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+    expect(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0)
+  }
+  const clipped = await page.evaluate(() =>
+    [...document.querySelectorAll('.snakes span')].filter((e) => e.getBoundingClientRect().right > innerWidth).length,
+  )
+  expect(clipped).toBe(0)
+  await page.getByLabel('Your bot code').fill('function act() { console.log("hello from my phone"); return "up" }')
+  await page.getByRole('button', { name: 'Run match' }).click()
+  await expect(page.getByText('hello from my phone').first()).toBeVisible()
+})
