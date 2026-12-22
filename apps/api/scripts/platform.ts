@@ -14,11 +14,14 @@ export const wrangler = join(dirname(createRequire(import.meta.url).resolve('wra
 /** Settings for local use only. Production sets its own with "wrangler secret put". */
 export const LOCAL_VARS = { DEV_LOGIN: 'true', SESSION_SECRET: 'local-only', LADDER_TOKEN: 'local-only' }
 
+/** Where the local database lives. Browser tests point this at an empty folder. */
+export const state = process.env.ARENA_STATE ?? join(root, '.wrangler/state')
+
 /** Creates or updates the local database that "pnpm dev" uses. */
 export function migrateLocal(): void {
   // Wrangler wants the site's build folder to exist, even though Vite serves the site in development.
   mkdirSync(join(root, '../web/dist'), { recursive: true })
-  execFileSync(process.execPath, [wrangler, 'd1', 'migrations', 'apply', 'arena', '--local'], {
+  execFileSync(process.execPath, [wrangler, 'd1', 'migrations', 'apply', 'arena', '--local', '--persist-to', state], {
     cwd: root,
     stdio: ['ignore', 'ignore', 'inherit'],
   })
@@ -28,7 +31,7 @@ export function migrateLocal(): void {
 export async function openPlatform(inMemory: boolean) {
   const platform = await getPlatformProxy<Env>({
     configPath: join(root, 'wrangler.jsonc'),
-    persist: inMemory ? false : { path: join(root, '.wrangler/state/v3') },
+    persist: inMemory ? false : { path: join(state, 'v3') },
     remoteBindings: false,
   })
   const env: Env = { ...platform.env, ...LOCAL_VARS }
