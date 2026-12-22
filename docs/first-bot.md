@@ -53,20 +53,21 @@ Then change the last line of `act` to these two:
 
 ## 4. Do not walk into dead ends
 
-Your snake now dies in small pockets it cannot leave. Count how much room each move leaves. Add this at the bottom:
+Your snake now dies in small pockets it cannot leave. So before each move, check that it leaves room for your whole body. Add this at the bottom:
 
 ```js
-/** How many tiles we could still reach from here. */
-function room(start, observation) {
+/** True if we could still reach this many tiles from here. */
+function hasRoom(start, needed, observation) {
   const seen = [start]
   for (const tile of seen) {
+    if (seen.length >= needed) return true
     for (const move of Object.keys(MOVES)) {
       const next = step(tile, move)
       const known = seen.some((s) => s.x === next.x && s.y === next.y)
       if (!known && isFree(next, observation)) seen.push(next)
     }
   }
-  return seen.length
+  return seen.length >= needed
 }
 ```
 
@@ -74,7 +75,7 @@ And make the end of `act` look like this:
 
 ```js
   const calmMoves = safeMoves.filter((move) => !isRisky(step(head, move), me, observation))
-  const roomyMoves = calmMoves.filter((move) => room(step(head, move), observation) >= me.length)
+  const roomyMoves = calmMoves.filter((move) => hasRoom(step(head, move), me.length, observation))
   return roomyMoves[0] ?? calmMoves[0] ?? safeMoves[0] ?? 'up'
 ```
 
@@ -99,7 +100,7 @@ pnpm match my-bot.js random random greedy --games 200
 
 Change one opponent to Surveyor and your 72% drops to about 38%. Some ideas:
 
-- `room` treats every tail as a wall, but a tail moves away next turn unless its snake eats.
+- `hasRoom` treats every tail as a wall, but a tail moves away next turn unless its snake eats.
 - Food is not worth it when you are already the longest. Try staying near the centre.
 - `observation.nextSafe` shows where the floor falls next, and `shrinksIn` says when.
 - Step next to the head of a *shorter* snake. It has to run.
