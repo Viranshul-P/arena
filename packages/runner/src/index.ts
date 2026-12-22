@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { Worker } from 'node:worker_threads'
+import { games } from '@arena/games'
 import { MatchHost, type BotSource, type OpenWorker } from '@arena/sandbox'
-import { houseBots, type HouseBotId } from '@arena/snake-royale'
 
 const openWorker: OpenWorker = (onMessage, onError) => {
   // Only the temp folder, which tsx needs, so nothing secret is even in the same thread as a bot.
@@ -14,8 +14,9 @@ const openWorker: OpenWorker = (onMessage, onError) => {
 
 export const createHost = (timeoutMs?: number) => new MatchHost(openWorker, timeoutMs)
 
-export function loadBot(id: HouseBotId | 'starter'): BotSource {
-  const url = import.meta.resolve(`@arena/snake-royale/bots/${id}.js`)
-  const name = houseBots.find((b) => b.id === id)?.name ?? 'Starter'
-  return { name, code: readFileSync(new URL(url), 'utf8') }
+/** Reads a bot from games/<game>/bots, such as a house bot or "starter". */
+export function loadBot(id: string, game = 'snake-royale'): BotSource {
+  const url = new URL(`../../../games/${game}/bots/${id}.js`, import.meta.url)
+  const name = games.find((g) => g.rules.id === game)?.houseBots.find((b) => b.id === id)?.name ?? 'Starter'
+  return { name, code: readFileSync(url, 'utf8') }
 }
