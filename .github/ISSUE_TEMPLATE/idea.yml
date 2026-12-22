@@ -1,0 +1,20 @@
+name: Idea
+description: A map, a bot, a rule, a game, or something the site should do.
+labels: [idea]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would be more fun or easier?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What is the smallest version worth building?
+  - type: checkboxes
+    id: build
+    attributes:
+      label: Would you like to build it?
+      options:
+        - label: Yes, with some guidance
