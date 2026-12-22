@@ -23,7 +23,7 @@ function act(observation) {
   // const food = nearest(head, observation.food)
   // safeMoves.sort((a, b) => distance(step(head, a), food) - distance(step(head, b), food))
 
-  return safeMoves[0]
+  return safeMoves[0] ?? 'up'
 }
 
 /** @param {Point} tile @param {Observation} observation */
