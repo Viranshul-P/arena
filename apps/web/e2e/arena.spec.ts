@@ -102,7 +102,7 @@ test('replay files open, and edited ones are refused', async ({ page }) => {
 })
 
 test('every page fits a phone, and code can be edited there @phone', async ({ page }) => {
-  for (const path of ['/', '/replay', '/play']) {
+  for (const path of ['/', '/replay', '/leaderboard', '/leagues', '/signin', '/play']) {
     await page.goto(path)
     await expect(page.getByRole('link', { name: 'Arena' })).toBeVisible()
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)

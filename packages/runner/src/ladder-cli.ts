@@ -33,7 +33,7 @@ if (command === 'play') {
     writeFileSync('round.json', JSON.stringify(await planLadder(api, values.round)))
   } else {
     const { key, outcomes } = load<{ key: string; outcomes: Parameters<typeof uploadLadder>[2] }>('results.json')
-    console.log(await uploadLadder(api, key, outcomes))
+    console.log(JSON.stringify(await uploadLadder(api, key, outcomes)))
   }
 } else {
   console.log(HELP)

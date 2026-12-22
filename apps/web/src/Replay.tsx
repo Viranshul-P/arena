@@ -22,7 +22,7 @@ export function Replay() {
   }
 
   return (
-    <main className="replay">
+    <main className="narrow">
       <h1>Watch a replay</h1>
       <p>
         Open a file you saved from a practice match. Arena plays the whole match again from its moves and checks every

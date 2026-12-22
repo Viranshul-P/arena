@@ -1,9 +1,10 @@
-import { playReplay, type MatchReport, type Replay } from '@arena/engine'
+import { parseReplay, playReplay, type MatchReport, type Replay } from '@arena/engine'
 import { MatchHost, type BotSource } from '@arena/sandbox'
 import { houseBots, snakeRoyale, type Direction, type HouseBotId, type State } from '@arena/snake-royale'
 import flood from '@arena/snake-royale/bots/flood.js?raw'
 import greedy from '@arena/snake-royale/bots/greedy.js?raw'
 import random from '@arena/snake-royale/bots/random.js?raw'
+import { api } from './api.ts'
 
 const code: Record<HouseBotId, string> = { random, greedy, flood }
 export const houseBot = (id: HouseBotId): BotSource => ({ name: houseBots.find((b) => b.id === id)!.name, code: code[id] })
@@ -14,6 +15,12 @@ const host = new MatchHost((onMessage, onError) => {
   worker.onerror = (event) => onError(new Error(event.message || 'The match worker failed to start'))
   return { post: (request) => worker.postMessage(request), terminate: () => worker.terminate() }
 })
+
+/** Fetches the public replay of a ranked match. */
+export async function fetchMatch(id: number | string): Promise<Match> {
+  const replay = await api<Replay>(`/matches/${id}`)
+  return openReplay(parseReplay(JSON.stringify(replay), snakeRoyale))
+}
 
 export const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0]!
 

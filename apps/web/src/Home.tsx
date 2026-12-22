@@ -90,7 +90,10 @@ export function Home() {
           <li>Red tiles are about to fall. Do not be on them.</li>
           <li>Dead snakes turn into food. The last one moving wins.</li>
         </ul>
-        <p>Ranked matches are not open yet. Practice is, and it uses the same rules and the same sandbox.</p>
+        <p>
+          When your snake is good enough, sign in and submit it. It plays ranked matches overnight, and you can see how it did
+          on the <a href="/leaderboard">ladder</a>.
+        </p>
       </section>
     </main>
   )

@@ -1,7 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { describeDeath, houseBots, snakeRoyale, type HouseBotId } from '@arena/snake-royale'
 import starter from '@arena/snake-royale/bots/starter.js?raw'
+import type { BotSource } from '@arena/sandbox'
+import { api, messageOf, useMe } from './api.ts'
 import { houseBot, randomSeed, runMatch, type Match } from './arena.ts'
+import { makeChallenge, readChallenge } from './challenge.ts'
+import { shareLink } from './share.ts'
 import { Player } from './Player.tsx'
 import { read, write } from './storage.ts'
 
@@ -24,13 +28,24 @@ function firstRivals(): Rivals {
   return ['random', 'random', isBot(wanted) ? wanted : 'greedy']
 }
 
+function verdict({ replay: { result } }: Match, challenger: BotSource | null): string {
+  const [mine, theirs] = result.places
+  if (!challenger || mine === 1) return PLACES[mine!]!
+  return mine! < theirs! ? `You beat ${challenger.name}` : mine === theirs ? `Level with ${challenger.name}` : `${challenger.name} beat you`
+}
+
 export function Play() {
+  const { me, refresh } = useMe()
+  const [challenger, setChallenger] = useState<BotSource | null>(null)
+  const [ready, setReady] = useState(() => !location.hash.startsWith('#c='))
   const [code, setCode] = useState(() => read('code', starter))
   const [rivals, setRivals] = useState(firstRivals)
   const [match, setMatch] = useState<Match | null>(null)
   const [finished, setFinished] = useState(false)
   const [busy, setBusy] = useState<string | null>('Starting your first match')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(() =>
+    new URLSearchParams(location.search).get('signin') === 'failed' ? 'GitHub sign-in did not finish. Try again' : null,
+  )
   const [record, setRecord] = useState<string | null>(null)
   const [done, setDone] = useState<Goal[]>(() => read<Goal[]>('goals', []))
   // Phones get a plain text box. Monaco is several megabytes and does not support touch keyboards.
@@ -45,13 +60,17 @@ export function Play() {
   }, [])
 
   const bots = useCallback(
-    () => [{ name: 'You', code }, ...rivals.map((id) => houseBot(id))],
-    [code, rivals],
+    () => {
+      const others = rivals.map((id) => houseBot(id))
+      return [{ name: 'You', code }, ...(challenger ? [challenger, ...others.slice(1)] : others)]
+    },
+    [code, rivals, challenger],
   )
 
-  async function run(seed: number) {
+  async function run(seed: number, opening = false) {
     setBusy('Playing')
-    setError(null)
+    // The match that starts by itself must not wipe a message about the link or the sign-in.
+    if (!opening) setError(null)
     setRecord(null)
     try {
       const next = await runMatch(seed, bots())
@@ -59,9 +78,44 @@ export function Play() {
       setFinished(false)
       reach('run', ...(code === starter ? [] : (['edit'] as const)))
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(messageOf(e))
     }
     setBusy(null)
+  }
+
+  async function submit() {
+    if (!me?.user) {
+      location.href = '/signin?next=/play'
+      return
+    }
+    setBusy('Checking your snake')
+    setError(null)
+    setRecord(null)
+    try {
+      // The server never runs bots, so the check that it can play at all happens here.
+      const trial = await runMatch(randomSeed(), bots())
+      setMatch(trial)
+      setFinished(false)
+      if (trial.strikes.some((s) => s.player === 0 && s.disqualified)) {
+        throw new Error('Not submitted. Your snake was disqualified in a test match, see the messages below')
+      }
+      await api('/submissions', { code })
+      const { submissionsLeft: left } = await refresh()
+      setRecord(`Submitted! It plays in the next ranked round. ${left} ${left === 1 ? 'submission' : 'submissions'} left today.`)
+    } catch (e) {
+      setError(messageOf(e))
+    }
+    setBusy(null)
+  }
+
+  async function challenge() {
+    setError(null)
+    try {
+      const link = await makeChallenge(me?.user?.name ?? 'A friend', code)
+      setRecord(await shareLink(link, 'Can your snake beat mine?'))
+    } catch (e) {
+      setError(messageOf(e))
+    }
   }
 
   async function practise() {
@@ -75,7 +129,7 @@ export function Play() {
       }
       setRecord(`Your snake won ${wins} of ${PRACTICE_MATCHES} matches. Pure luck would be ${PRACTICE_MATCHES / 4}.`)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(messageOf(e))
     }
     setBusy(null)
   }
@@ -85,7 +139,14 @@ export function Play() {
     runRef.current = run
   })
   useEffect(() => {
-    void runRef.current(randomSeed())
+    if (ready) return
+    readChallenge(location.hash.slice(3))
+      .then(setChallenger, (e) => setError(messageOf(e)))
+      .finally(() => setReady(true))
+  }, [ready])
+  useEffect(() => {
+    if (!ready) return
+    void runRef.current(randomSeed(), true)
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return
       e.preventDefault()
@@ -94,7 +155,7 @@ export function Play() {
     }
     addEventListener('keydown', onKey, true)
     return () => removeEventListener('keydown', onKey, true)
-  }, [])
+  }, [ready])
 
   function edit(next: string) {
     setCode(next)
@@ -129,6 +190,9 @@ export function Play() {
           <button className="tile" disabled={busy !== null} onClick={() => void practise()}>
             Run {PRACTICE_MATCHES}
           </button>
+          <button className="tile" disabled={busy !== null} onClick={() => void submit()}>
+            Submit to ladder
+          </button>
           <button className="plain" onClick={() => confirm('Replace your code with the starter bot?') && edit(starter)}>
             Start over
           </button>
@@ -151,7 +215,7 @@ export function Play() {
 
       <section className="arena" aria-label="Match">
         <p className="verdict" role="status">
-          {error ?? busy ?? record ?? (finished ? PLACES[match!.replay.result.places[0]!] : 'Your match')}
+          {error ?? busy ?? record ?? (finished ? verdict(match!, challenger) : challenger ? `You against ${challenger.name}` : 'Your match')}
         </p>
         <p className="cause">
           {!error && !busy && !record && finished && myDeath && `${describeDeath(0, myDeath, match!.names)} on turn ${myDeath.turn}`}
@@ -179,7 +243,15 @@ export function Play() {
 
         <fieldset className="rivals">
           <legend>Opponents</legend>
-          {rivals.map((rival, i) => (
+          {challenger && (
+            <p className="challenger">
+              <b>{challenger.name}</b> sent you this challenge.{' '}
+              <button className="plain" onClick={() => setChallenger(null)}>
+                Remove
+              </button>
+            </p>
+          )}
+          {rivals.map((rival, i) => challenger && i === 0 ? null : (
             <select
               key={i}
               value={rival}
@@ -205,6 +277,13 @@ export function Play() {
               </li>
             ))}
           </ul>
+        </div>
+        <div className="goals">
+          <h2>Challenge a friend</h2>
+          <p>Send a link that puts your snake on their board. The link holds your code, so whoever gets it can read it.</p>
+          <button className="tile" onClick={() => void challenge()}>
+            Get challenge link
+          </button>
         </div>
         {match && (
           <p className="small">
