@@ -39,3 +39,6 @@ interface Observation {
   /** Every living snake, including yours. */
   snakes: Snake[]
 }
+
+/** Lines you log show up under the board, next to the turn that wrote them. */
+declare const console: { log(...values: unknown[]): void }
