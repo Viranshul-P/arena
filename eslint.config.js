@@ -4,7 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks'
 const nondeterministic = 'Match code must be deterministic. Use randInt() from @arena/engine and the turn number.'
 
 export default tseslint.config(
-  { ignores: ['**/dist', '**/node_modules', '**/test-results', '**/playwright-report'] },
+  { ignores: ['**/dist', '**/.wrangler', '**/node_modules', '**/test-results', '**/playwright-report'] },
   ...tseslint.configs.recommended,
   {
     // Nothing in this repo may run a string as host code. Bots only ever run inside QuickJS.

@@ -3,12 +3,22 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts",
-  "scripts": { "match": "tsx src/cli.ts" },
+  "exports": {
+    ".": "./src/index.ts",
+    "./ladder": "./src/ladder.ts"
+  },
+  "scripts": {
+    "match": "tsx src/cli.ts",
+    "ladder": "tsx src/ladder-cli.ts"
+  },
   "dependencies": {
     "@arena/engine": "workspace:*",
+    "@arena/rating": "workspace:*",
     "@arena/sandbox": "workspace:*",
     "@arena/snake-royale": "workspace:*",
     "tsx": "^4.23.16"
+  },
+  "devDependencies": {
+    "@arena/api": "workspace:*"
   }
 }
