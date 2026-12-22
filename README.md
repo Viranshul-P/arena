@@ -75,7 +75,7 @@ Bots are code from strangers. They run inside [QuickJS](https://bellard.org/quic
 You do not need to be an expert. There are issues for drawing maps, writing bots, web pages, databases and sandboxes, each with the files to change and how to know you are done.
 
 1. Read [CONTRIBUTING.md](CONTRIBUTING.md).
-2. Pick a [good first issue](../../issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee) and comment `/take`.
+2. See every task in [Start here](../../issues/41), or pick a [good first issue](../../issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee) and comment `/take`.
 
 [AGENTS.md](AGENTS.md) shows the code on one page. [Add a new game](docs/new-game.md) builds a complete tiny game step by step.
 

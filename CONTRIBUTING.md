@@ -4,7 +4,7 @@ Thank you for helping! You do not need any account except GitHub, and no paid to
 
 ## Your first pull request
 
-1. **Pick an issue** that nobody is assigned to. [Good first issues](../../issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee) are the easiest.
+1. **Pick an issue** that nobody is assigned to. [Good first issues](../../issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee) are the easiest. [Start here](../../issues/41) lists every task by difficulty.
 2. **Claim it.** Comment `/take`, alone on its line. You are assigned within a minute.
 3. **Get the code.** Fork the repository, then:
 
