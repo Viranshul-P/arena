@@ -1,0 +1,8 @@
+{
+  "name": "@arena/snake-royale",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./renderer": "./src/renderer.ts", "./bots/*": "./bots/*" },
+  "dependencies": { "@arena/engine": "workspace:*" }
+}
