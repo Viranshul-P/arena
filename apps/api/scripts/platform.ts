@@ -1,0 +1,46 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { getPlatformProxy } from 'wrangler'
+import type { Env } from '../src/env.ts'
+import app from '../src/index.ts'
+import type { LadderApi } from '@arena/runner/ladder'
+
+export const root = fileURLToPath(new URL('..', import.meta.url))
+export const wrangler = join(dirname(createRequire(import.meta.url).resolve('wrangler/package.json')), 'bin/wrangler.js')
+
+/** Settings for local use only. Production sets its own with "wrangler secret put". */
+export const LOCAL_VARS = { DEV_LOGIN: 'true', SESSION_SECRET: 'local-only', LADDER_TOKEN: 'local-only' }
+
+/** Creates or updates the local database that "pnpm dev" uses. */
+export function migrateLocal(): void {
+  // Wrangler wants the site's build folder to exist, even though Vite serves the site in development.
+  mkdirSync(join(root, '../web/dist'), { recursive: true })
+  execFileSync(process.execPath, [wrangler, 'd1', 'migrations', 'apply', 'arena', '--local'], {
+    cwd: root,
+    stdio: ['ignore', 'ignore', 'inherit'],
+  })
+}
+
+/** The real API with a local database. In memory gives tests a fresh one each time. */
+export async function openPlatform(inMemory: boolean) {
+  const platform = await getPlatformProxy<Env>({
+    configPath: join(root, 'wrangler.jsonc'),
+    persist: inMemory ? false : { path: join(root, '.wrangler/state/v3') },
+    remoteBindings: false,
+  })
+  const env: Env = { ...platform.env, ...LOCAL_VARS }
+  if (inMemory) {
+    const folder = join(root, 'migrations')
+    for (const file of readdirSync(folder).sort()) {
+      const sql = readFileSync(join(folder, file), 'utf8').replace(/^\s*--.*$/gm, '')
+      await env.DB.batch(sql.split(/;\s*$/m).filter((s) => s.trim()).map((s) => env.DB.prepare(s)))
+    }
+  }
+  const request = async (path: string, init?: RequestInit) => app.fetch(new Request(`http://localhost${path}`, init), env)
+  const ladder: LadderApi = (path, init) =>
+    request(path, { ...init, headers: { Authorization: `Bearer ${env.LADDER_TOKEN}` } })
+  return { env, request, ladder, close: () => platform.dispose() }
+}

@@ -1,0 +1,94 @@
+/** Everything the API sends or receives, shared with the site and the runner. */
+import type { HouseBotId } from '@arena/snake-royale'
+
+export type Kind = 'player' | 'house' | 'sample'
+
+export interface Me {
+  user: { id: number; login: string; name: string } | null
+  /** Which sign-in buttons to show. */
+  github: boolean
+  dev: boolean
+  submissionsLeft: number
+  /** Hash of the player's current ranked code. */
+  current: string | null
+}
+export interface Row {
+  rank: number
+  login: string
+  name: string
+  kind: Kind
+  points: number
+  played: number
+  wins: number
+}
+export interface Season {
+  id: number
+  game: string
+  starts_at: number
+  ends_at: number
+}
+export interface Leaderboard {
+  season: Season | null
+  updatedAt: number | null
+  rows: Row[]
+}
+export interface Climber {
+  login: string
+  name: string
+  kind: Kind
+  points: number
+  climb: number
+}
+export interface MatchSummary {
+  id: number
+  place: number | null
+  turns: number
+  void_reason: string | null
+  players: { login: string; name: string; place: number | null }[]
+}
+export interface Profile {
+  login: string
+  name: string
+  kind: Kind
+  season: Season | null
+  versions: number
+  standing: Omit<Row, 'login' | 'name' | 'kind'> | null
+  history: { at: number; points: number }[]
+  matches: MatchSummary[]
+  bestWin: MatchSummary | null
+}
+export interface League {
+  code: string
+  name: string
+  member: boolean
+  owner: string
+  rows: Row[]
+}
+
+// ---- The ladder runner ----
+
+export interface SnapshotEntrant {
+  id: number
+  name: string
+  house: HouseBotId | null
+  /** 0 for house bots, whose code is in this repository. */
+  version: number
+  hash: string
+  mu: number
+  sigma: number
+  placement: boolean
+}
+export interface Round {
+  id: number
+  key: string
+  season: number
+  done: boolean
+  entrants: SnapshotEntrant[]
+}
+/** Results of a whole round, sent once and applied all together or not at all. */
+export interface RoundResults {
+  digest: string
+  matches: { id: number; turns: number; void_reason: string | null }[]
+  players: { match: number; seat: number; user: number; place: number | null; rivals: number }[]
+  ratings: { user: number; version: number; mu: number; sigma: number; points: number; played: number; wins: number }[]
+}

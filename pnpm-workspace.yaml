@@ -4,5 +4,11 @@ packages:
   - apps/*
 allowBuilds:
   esbuild: true
+  workerd: true
+  # Only used for images, which the site draws in the browser.
+  sharp: false
 minimumReleaseAgeExclude:
   - '@vitejs/plugin-react@6.4.0'
+  - hono@5.0.5
+  - miniflare@5.20261217.1
+  - wrangler@4.176.2

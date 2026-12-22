@@ -1,0 +1,27 @@
+{
+  "name": "@arena/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./types": "./src/types.ts"
+  },
+  "dependencies": {
+    "@arena/engine": "workspace:*",
+    "@arena/rating": "workspace:*",
+    "@arena/sandbox": "workspace:*",
+    "@arena/snake-royale": "workspace:*",
+    "hono": "^5.0.5"
+  },
+  "devDependencies": {
+    "@arena/runner": "workspace:*",
+    "@cloudflare/workers-types": "^5",
+    "tsx": "^4.23.16",
+    "wrangler": "~4.172.0"
+  },
+  "scripts": {
+    "dev": "tsx scripts/dev.ts",
+    "ladder": "tsx scripts/ladder.ts"
+  }
+}

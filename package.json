@@ -8,14 +8,15 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "dev": "pnpm --filter @arena/web dev",
+    "dev": "pnpm --parallel --filter @arena/web --filter @arena/api dev",
     "build": "pnpm --filter @arena/web build",
     "match": "pnpm --filter @arena/runner match",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
     "e2e": "pnpm --filter @arena/web e2e",
-    "check": "pnpm typecheck && pnpm lint && pnpm test"
+    "check": "pnpm typecheck && pnpm lint && pnpm test",
+    "ladder": "pnpm --filter @arena/api ladder"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
