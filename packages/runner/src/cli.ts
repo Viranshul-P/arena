@@ -14,8 +14,8 @@ A bot is a path to a .js file, starter, or a house bot:
 ${allGames.map((g) => `  ${g.rules.id}: ${g.houseBots.map((b) => b.id).join(', ')}`).join('\n')}
 Empty seats are filled with house bots.
 
-  pnpm match my-bot.js                     one match, turn by turn result
-  pnpm match my-bot.js greedy --games 100  win rates over 100 matches`
+  pnpm match my-bots/snake.js                     one match, turn by turn result
+  pnpm match my-bots/snake.js greedy --games 100  win rates over 100 matches`
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,

@@ -47,7 +47,7 @@ A ranked round is `plan`, `play`, `upload` in `packages/runner/src/ladder.ts`. `
 | `pnpm dev` | Site on :5173 and API on :8787 |
 | `pnpm check` | Types, lint and unit tests. Must pass before you open a pull request |
 | `pnpm e2e` | Plays the built site in real browsers |
-| `pnpm match my-bot.js flood --games 100` | Win rates in the terminal |
+| `pnpm match my-bots/snake.js flood --games 100` | Win rates in the terminal |
 | `pnpm ladder` | One ranked round on the local database |
 
 ## Style

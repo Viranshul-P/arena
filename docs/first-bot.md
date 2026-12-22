@@ -90,10 +90,10 @@ We played 200 matches with each version against two Wobbles and a Glutton, the o
 | Step 3, no big crashes | 48% |
 | Step 4, no dead ends | 72% |
 
-**Run 20** gives a rougher number, because 20 matches is not many. To measure properly, save your code as `my-bot.js` and run:
+**Run 20** gives a rougher number, because 20 matches is not many. To measure properly, save your code as `my-bots/snake.js` in the project folder (git ignores `my-bots`) and run:
 
 ```
-pnpm match my-bot.js random random greedy --games 200
+pnpm match my-bots/snake.js random random greedy --games 200
 ```
 
 ## Now beat Surveyor

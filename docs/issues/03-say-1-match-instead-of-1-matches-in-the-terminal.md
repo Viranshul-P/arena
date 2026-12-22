@@ -3,7 +3,7 @@ title: Say "1 match" instead of "1 matches" in the terminal
 labels: easy, area: runner, good first issue
 ---
 
-`pnpm match my-bot.js` ends with `1 matches, 85 turns on average`. A tiny fix, and a good way to learn how the project is set up.
+`pnpm match my-bots/snake.js` ends with `1 matches, 85 turns on average`. A tiny fix, and a good way to learn how the project is set up.
 
 ## What to do
 

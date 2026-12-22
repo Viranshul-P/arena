@@ -44,7 +44,7 @@ It adds eight bots marked "sample data", plays a ranked round and prints the tab
 
 | Command | What it does |
 | --- | --- |
-| `pnpm match my-bot.js greedy --games 100` | Plays matches in the terminal and prints win rates |
+| `pnpm match my-bots/snake.js greedy --games 100` | Plays matches in the terminal and prints win rates |
 | `pnpm ladder` | Plays a ranked round on your computer and updates the local ladder |
 | `pnpm check` | Types, lint and unit tests |
 | `pnpm e2e` | Builds the site and plays it in Chromium, Firefox and WebKit. Run `pnpm --filter @arena/web exec playwright install` once first |
