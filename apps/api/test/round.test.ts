@@ -1,6 +1,7 @@
 import { loadBot } from '@arena/runner'
 import { planLadder, playLadder, runLadder, settle, uploadLadder, type LadderApi } from '@arena/runner/ladder'
 import { PLACEMENT_MATCHES } from '@arena/rating'
+import { houseBots } from '@arena/snake-royale'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { DAY } from '../src/env.ts'
 import { monday } from '../src/tables.ts'
@@ -33,9 +34,9 @@ test('the ladder needs its token', async () => {
 test('a round fills the table, and running it again changes nothing', async () => {
   await runLadder(ladder, 'one', quiet)
   const board = await get<Leaderboard>(session()('/leaderboard'))
-  expect(board.rows).toHaveLength(4)
+  expect(board.rows).toHaveLength(houseBots.length + 1)
   expect(board.rows.find((r) => r.login === 'asha')).toMatchObject({ kind: 'player', played: PLACEMENT_MATCHES })
-  expect(board.rows.filter((r) => r.kind === 'house')).toHaveLength(3)
+  expect(board.rows.filter((r) => r.kind === 'house')).toHaveLength(houseBots.length)
 
   const before = await dump()
   const log: string[] = []

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadBot } from '@arena/runner'
+import { houseBots } from '@arena/snake-royale'
 import { expect, test, type Page } from '@playwright/test'
 
 const cli = fileURLToPath(new URL('../../../packages/runner/src/ladder-cli.ts', import.meta.url))
@@ -56,9 +57,9 @@ test('sign in, submit, play a ranked round, share it', async ({ page, browser },
   expect(playRound('e2e')).toContain('"applied":false')
 
   await page.goto('/leaderboard')
-  await expect(page.locator('.ladder li')).toHaveCount(4)
+  await expect(page.locator('.ladder li')).toHaveCount(houseBots.length + 1)
   await expect(page.locator('.ladder .me')).toContainText('tara')
-  await expect(page.getByText('house bot')).toHaveCount(3)
+  await expect(page.getByText('house bot')).toHaveCount(houseBots.length)
 
   await page.locator('.account').click()
   await expect(page.getByRole('slider', { name: 'Turn' })).toBeVisible()
