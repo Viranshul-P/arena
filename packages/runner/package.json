@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@arena/engine": "workspace:*",
+    "@arena/games": "workspace:*",
     "@arena/rating": "workspace:*",
     "@arena/sandbox": "workspace:*",
     "@arena/snake-royale": "workspace:*",

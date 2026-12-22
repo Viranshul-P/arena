@@ -240,6 +240,9 @@ importers:
       '@arena/engine':
         specifier: workspace:*
         version: link:../../packages/engine
+      '@arena/games':
+        specifier: workspace:*
+        version: link:../../packages/games
       '@arena/sandbox':
         specifier: workspace:*
         version: link:../../packages/sandbox
@@ -292,6 +295,15 @@ importers:
 
   packages/engine: {}
 
+  packages/games:
+    dependencies:
+      '@arena/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@arena/snake-royale':
+        specifier: workspace:*
+        version: link:../../games/snake-royale
+
   packages/rating:
     dependencies:
       '@arena/engine':
@@ -306,6 +318,9 @@ importers:
       '@arena/engine':
         specifier: workspace:*
         version: link:../engine
+      '@arena/games':
+        specifier: workspace:*
+        version: link:../games
       '@arena/rating':
         specifier: workspace:*
         version: link:../rating
