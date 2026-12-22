@@ -13,9 +13,16 @@ export type OpenWorker = (onMessage: (message: WorkerMessage) => void, onError: 
  */
 export const BOT_TIMEOUT_MS = 30_000
 
+/**
+ * Every bot gets fresh WebAssembly memory for each match, and engines are slow to give the old memory back.
+ * Without this limit a browser tab crashed after about 40 matches. Ending the worker frees it all at once.
+ */
+const MATCHES_PER_WORKER = 10
+
 /** Runs matches in a worker, one at a time, and replaces the worker if a bot breaks it. */
 export class MatchHost {
   private worker: WorkerPort | null = null
+  private played = 0
   private queue: Promise<unknown> = Promise.resolve()
   private deliver: (message: WorkerMessage) => void = () => {}
   private fail: (error: unknown) => void = () => {}
@@ -36,6 +43,7 @@ export class MatchHost {
   close(): void {
     this.worker?.terminate()
     this.worker = null
+    this.played = 0
   }
 
   private async runNow(request: MatchRequest): Promise<Outcome> {
@@ -63,7 +71,7 @@ export class MatchHost {
         )
         this.worker.post(request)
       })
-      if (outcome.status === 'void') this.close()
+      if (outcome.status === 'void' || ++this.played >= MATCHES_PER_WORKER) this.close()
       return outcome
     } catch (error) {
       this.close()
