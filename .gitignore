@@ -7,3 +7,5 @@ playwright-report
 .DS_Store
 round.json
 results.json
+# Your own bots
+my-bots
