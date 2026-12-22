@@ -24,7 +24,7 @@ New here? [Make your first bot](docs/first-bot.md). It takes about 20 minutes an
 You need Node 22.13 or newer and [pnpm](https://pnpm.io/installation). No accounts, no keys.
 
 ```
-git clone <this repository>
+git clone https://github.com/Viranshul-P/arena
 cd arena
 pnpm install
 pnpm dev
