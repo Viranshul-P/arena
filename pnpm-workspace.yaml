@@ -10,5 +10,3 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - '@vitejs/plugin-react@6.4.0'
   - hono@5.0.5
-  - miniflare@5.20261217.1
-  - wrangler@4.176.2
