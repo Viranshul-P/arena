@@ -4,7 +4,7 @@ import starter from '@arena/snake-royale/bots/starter.js?raw'
 import { houseBot, randomSeed, runMatch, type Match } from './arena.ts'
 import { Player, Swatch } from './Player.tsx'
 
-const LINEUP = houseBots.map((b) => houseBot(b.id)).concat({ name: 'Starter', code: starter })
+const LINEUP = houseBots.slice(0, snakeRoyale.players - 1).map((b) => houseBot(b.id)).concat({ name: 'Starter', code: starter })
 const NAMES = LINEUP.map((b) => b.name)
 
 const SMALLEST_BOT = `function act(observation) {
@@ -73,7 +73,7 @@ export function Home() {
         <ul>
           {houseBots.map((bot, i) => (
             <li key={bot.id}>
-              <Swatch seat={i} />
+              <Swatch seat={i % snakeRoyale.players} />
               <h3>{bot.name}</h3>
               <p>{bot.about}</p>
               <a href={`/play?vs=${bot.id}`}>Fight {bot.name}</a>
