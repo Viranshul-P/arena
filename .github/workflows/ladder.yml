@@ -1,0 +1,78 @@
+# Optional and off by default. Never run yet. Read docs/hosting.md first: GitHub's terms may not allow
+# a site's nightly matches here, so the recommended way is a machine you control.
+# To turn it on, in a PRIVATE repository: set the variables LADDER_ON_ACTIONS=true and ARENA_URL,
+# and the secret ARENA_LADDER_TOKEN.
+name: Ladder
+on:
+  schedule:
+    - cron: '30 20 * * *' # 02:00 in India
+  workflow_dispatch:
+
+permissions: {}
+concurrency: ladder
+
+jobs:
+  plan:
+    if: vars.LADDER_ON_ACTIONS == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      # Artifacts of a public repository can be downloaded by others, and round.json holds players' code.
+      - run: test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = true
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @arena/runner ladder plan --url "$ARENA_URL"
+        env:
+          ARENA_URL: ${{ vars.ARENA_URL }}
+          ARENA_LADDER_TOKEN: ${{ secrets.ARENA_LADDER_TOKEN }}
+      - uses: actions/upload-artifact@v7
+        with: { name: round, path: packages/runner/round.json, retention-days: 1, if-no-files-found: error }
+
+  # Runs strangers' code, so it gets no secret and can only read this repository.
+  play:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v8
+        with: { name: round, path: packages/runner }
+      - run: pnpm --filter @arena/runner ladder play
+      - uses: actions/upload-artifact@v7
+        with: { name: results, path: packages/runner/results.json, retention-days: 1, if-no-files-found: error }
+
+  # Checks every replay against the rules before sending anything. Runs no bot code.
+  upload:
+    needs: play
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v8
+        with: { name: results, path: packages/runner }
+      - run: pnpm --filter @arena/runner ladder upload --url "$ARENA_URL"
+        env:
+          ARENA_URL: ${{ vars.ARENA_URL }}
+          ARENA_LADDER_TOKEN: ${{ secrets.ARENA_LADDER_TOKEN }}

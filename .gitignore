@@ -5,3 +5,5 @@ playwright-report
 .wrangler
 *.local
 .DS_Store
+round.json
+results.json
