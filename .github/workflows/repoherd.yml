@@ -1,0 +1,19 @@
+# Answers /take and /release. Reads comments only, and never checks out or runs anyone's code.
+name: Claims
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  # One comment per issue at a time, so two quick /take comments cannot both win.
+  group: repoherd-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  claims:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Viranshul-P/repoherd@356ef98461fe3c21ce11b1e7404ef1ba0a93bf00 # v0.3.0

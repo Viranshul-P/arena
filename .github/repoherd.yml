@@ -1,0 +1,7 @@
+# https://github.com/Viranshul-P/repoherd lets people claim issues with /take and give them back with /release.
+mode: active
+claims:
+  max_per_user: 2
+  blocked_labels: [maintainers-only]
+checks:
+  enabled: false
