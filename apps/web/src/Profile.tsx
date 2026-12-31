@@ -1,4 +1,4 @@
-import type { MatchSummary, Profile } from '@arena/api/types'
+import type { MatchSummary, Profile, Strike } from '@arena/api/types'
 import { useEffect, useState } from 'react'
 import { api, messageOf, useApi, useMe } from './api.ts'
 import { fetchMatch, type Match } from './arena.ts'
@@ -83,6 +83,7 @@ export function ProfilePage({ login }: { login: string }) {
           )}
           <span role="status">{note}</span>
         </div>
+        {mine && <Strikes />}
         {data.history.length > 0 && <RatingGraph history={data.history} />}
         {data.matches.length > 0 && (
           <section>
@@ -109,6 +110,28 @@ export function ProfilePage({ login }: { login: string }) {
         </aside>
       )}
     </main>
+  )
+}
+
+/** Only shown on your own profile. The server only ever sends your own. */
+function Strikes() {
+  const { data, error } = useApi<Strike[]>('/me/strikes')
+  if (error) return <p role="alert">{error}.</p>
+  if (!data?.length) return null
+  return (
+    <section>
+      <h2>Why your snake got strikes</h2>
+      <p>Only you can see this. These are from ranked matches, newest first.</p>
+      <ul className="strikes">
+        {data.map((s) => (
+          <li key={`${s.match}-${s.turn}`}>
+            <a href={`/match/${s.match}`}>Turn {s.turn}</a>
+            {s.disqualified && <b> (knocked out)</b>}
+            <code>{s.reason}</code>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

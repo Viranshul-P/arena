@@ -57,6 +57,12 @@ export interface Profile {
   matches: MatchSummary[]
   bestWin: MatchSummary | null
 }
+export interface Strike {
+  match: number
+  turn: number
+  reason: string
+  disqualified: boolean
+}
 export interface League {
   code: string
   name: string
@@ -91,4 +97,6 @@ export interface RoundResults {
   matches: { id: number; turns: number; void_reason: string | null }[]
   players: { match: number; seat: number; user: number; place: number | null; rivals: number }[]
   ratings: { user: number; version: number; mu: number; sigma: number; points: number; played: number; wins: number }[]
+  /** Why bots were refused a move. Only the bot's owner may read these. */
+  strikes: { match: number; user: number; turn: number; reason: string; disqualified: boolean }[]
 }

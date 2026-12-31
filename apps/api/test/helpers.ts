@@ -23,7 +23,7 @@ export const get = async <T>(response: Response | Promise<Response>) => (await r
 
 /** Every row of every table, to prove that nothing changed. */
 export async function dump() {
-  const names = ['users', 'versions', 'seasons', 'rounds', 'ratings', 'history', 'matches', 'match_players']
+  const names = ['users', 'versions', 'seasons', 'rounds', 'ratings', 'history', 'matches', 'match_players', 'strikes']
   const rows = await env.DB.batch(names.map((name) => env.DB.prepare(`SELECT * FROM ${name}`)))
   return Object.fromEntries(names.map((name, i) => [name, rows[i]!.results]))
 }

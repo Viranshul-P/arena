@@ -134,6 +134,12 @@ ladder.post('/rounds/:id{[0-9]+}/results', async (c) => {
         `INSERT INTO history (user_id, season_id, round_id, closed_at, points)
          SELECT json_extract(value, '$.user'), ?3, ?1, ?4, json_extract(value, '$.points') FROM json_each(?2) WHERE ${open}`,
       ).bind(id, ratings, round.season_id, now),
+      DB.prepare(
+        // Cut here too, because this limit must not depend on what the runner sent. Old runners send no list.
+        `INSERT OR IGNORE INTO strikes (user_id, match_id, turn, reason, disqualified)
+         SELECT ${get('user', 'match', 'turn')}, substr(json_extract(value, '$.reason'), 1, 200), json_extract(value, '$.disqualified')
+         FROM json_each(?2) WHERE ${open}`,
+      ).bind(id, JSON.stringify(body.strikes ?? [])),
       DB.prepare('UPDATE rounds SET digest = ?2, closed_at = ?3 WHERE id = ?1 AND digest IS NULL').bind(id, body.digest, now),
     ])
     const after = await find()

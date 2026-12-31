@@ -117,7 +117,7 @@ const playedBy = async (login: string) =>
 test('different results for a finished round are refused', async () => {
   const round = await get<Round>(ladder('/api/ladder/rounds', { method: 'POST', body: '{"key":"four"}' }))
   const before = await dump()
-  const fake: RoundResults = { digest: 'other', matches: [], players: [], ratings: [] }
+  const fake: RoundResults = { digest: 'other', matches: [], players: [], ratings: [], strikes: [] }
   const response = await ladder(`/api/ladder/rounds/${round.id}/results`, { method: 'POST', body: JSON.stringify(fake) })
   expect(response.status).toBe(409)
   expect(await dump()).toEqual(before)
