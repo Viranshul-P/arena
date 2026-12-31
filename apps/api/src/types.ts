@@ -29,6 +29,8 @@ export interface Season {
 }
 export interface Leaderboard {
   season: Season | null
+  /** Numbers of all seasons, newest first. */
+  seasons: number[]
   updatedAt: number | null
   rows: Row[]
 }
