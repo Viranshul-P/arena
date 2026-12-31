@@ -1,3 +1,4 @@
+import { matchCount } from './matchCount.ts'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { basename } from 'node:path'
@@ -80,5 +81,5 @@ await Promise.all(
 
 const played = games - voids
 console.table(bots.map((b, i) => ({ seat: i + 1, bot: b.name, wins: wins[i], 'win %': Math.round((100 * wins[i]!) / Math.max(1, played)) })))
-console.log(`${played} matches, ${Math.round(turns / Math.max(1, played))} turns on average, ${Math.round(performance.now() - started)} ms`)
+console.log(`${matchCount(played, voids)}, ${Math.round(turns / Math.max(1, played))} turns on average, ${Math.round(performance.now() - started)} ms`)
 if (rules === snakeRoyale) console.log('Deaths:', deaths)
