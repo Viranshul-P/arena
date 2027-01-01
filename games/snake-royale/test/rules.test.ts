@@ -1,6 +1,6 @@
-import { hashState } from '@arena/engine'
+import { createRng, hashState, randInt } from '@arena/engine'
 import { expect, test } from 'vitest'
-import { maps, snakeRoyale as game, type Direction, type Point, type State } from '../src/index.ts'
+import { inside, maps, snakeRoyale as game, type Direction, type Point, type State } from '../src/index.ts'
 
 const line = (x: number, y: number, length: number, dx: number, dy = 0): Point[] =>
   Array.from({ length }, (_, i) => ({ x: x + i * dx, y: y + i * dy }))
@@ -128,5 +128,28 @@ test('every match ends and holds only integers, whatever the seed', () => {
       hashState(s)
     }
     expect(s.turn).toBeLessThanOrEqual(300)
+  }
+})
+
+test('random moves never break the board', () => {
+  const directions: Direction[] = ['up', 'down', 'left', 'right']
+  const key = (p: Point) => `${p.x},${p.y}`
+  for (let seed = 0; seed < 200; seed++) {
+    const moves = createRng(seed + 1000) // not the match's own seed, so moves and food are unrelated
+    let s = game.init(seed)
+    while (!game.result(s)) {
+      s = game.step(s, s.snakes.map((x) => (x.death ? null : directions[randInt(moves, directions.length)]!)))
+      const at = `seed ${seed}, turn ${s.turn}`
+      for (const [id, snake] of s.snakes.entries()) {
+        if (snake.death) continue
+        const head = snake.body[0]
+        expect(head && inside(s.safe, head), `${at}: snake ${id} is alive with its head off the board`).toBe(true)
+        expect(snake.length, `${at}: snake ${id} has the wrong length`).toBe(snake.body.length)
+      }
+      const food = s.food.map(key)
+      const walls = new Set(s.walls.map(key))
+      expect(new Set(food).size, `${at}: two pieces of food share a tile`).toBe(food.length)
+      expect(food.filter((f) => walls.has(f)), `${at}: food lies on a wall`).toEqual([])
+    }
   }
 })
