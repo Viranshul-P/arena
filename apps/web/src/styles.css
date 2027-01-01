@@ -479,6 +479,10 @@ nav a[aria-current] {
 aside section + section {
   margin-top: 2.5rem;
 }
+.seasons {
+  flex-wrap: wrap;
+  margin-bottom: 0.8rem;
+}
 .notice {
   margin-top: 0.8rem;
   font-weight: 700;

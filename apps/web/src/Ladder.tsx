@@ -59,8 +59,11 @@ function Climbers() {
 }
 
 export function LadderPage() {
-  const { data, error } = useApi<Leaderboard>('/leaderboard')
+  // The season to show is in the address, so an old table can be shared.
+  const [wanted] = useState(() => new URLSearchParams(location.search).get('season'))
+  const { data, error } = useApi<Leaderboard>(wanted === null ? '/leaderboard' : `/leaderboard?season=${encodeURIComponent(wanted)}`)
   const season = data?.season
+  const current = season && season.id === data.seasons[0]
   // Taken once: a page left open does not need to count down.
   const [now] = useState(() => Date.now())
   return (
@@ -68,6 +71,20 @@ export function LadderPage() {
       <div>
         <h1>{season ? `Season ${season.id}` : 'The ladder'}</h1>
         {error && <p role="alert">{error}.</p>}
+        {error && wanted !== null && (
+          <p>
+            <a href="/leaderboard">Show the current season</a>
+          </p>
+        )}
+        {data && data.seasons.length > 1 && (
+          <nav className="seasons" aria-label="Seasons">
+            {data.seasons.map((id) => (
+              <a key={id} href={`/leaderboard?season=${id}`} aria-current={id === season?.id ? 'page' : undefined}>
+                Season {id}
+              </a>
+            ))}
+          </nav>
+        )}
         {data && !season && (
           <p>
             No ranked round has been played yet. <a href="/play">Write a snake</a> and be in the first one.
@@ -87,7 +104,7 @@ export function LadderPage() {
         {data && data.rows.length > 0 && <Snakes rows={data.rows} />}
       </div>
       <aside>
-        {season && <Climbers />}
+        {current && <Climbers />}
         <section>
           <h2>How points work</h2>
           <p>

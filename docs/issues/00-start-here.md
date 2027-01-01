@@ -17,6 +17,10 @@ Never seen the project before? [Make your first bot](../blob/main/docs/first-bot
 
 <!-- issues -->
 
+## Join in
+
+Every good pull request gets merged, and you are welcome to send more than one. ⭐ If you enjoy the project, [star the repository](https://github.com/Viranshul-P/arena): it helps others find it. That is optional and has no effect on reviews.
+
 ## Questions
 
 Ask about a task on its own issue. For anything else, open a new issue. No question is too small.
