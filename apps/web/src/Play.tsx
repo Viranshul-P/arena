@@ -8,6 +8,7 @@ import { makeChallenge, readChallenge } from './challenge.ts'
 import { shareLink } from './share.ts'
 import { Player } from './Player.tsx'
 import { read, write } from './storage.ts'
+import { activeBot, addBot, changeActive, freeName, loadShelf, MAX_BOTS, removeActive, saveShelf, type Shelf } from './shelf.ts'
 
 const Editor = lazy(() => import('./Editor.tsx'))
 const PRACTICE_MATCHES = 20
@@ -18,12 +19,13 @@ const GOALS = {
   boss: 'Win a match against Surveyor',
 }
 type Goal = keyof typeof GOALS
-type Rivals = [HouseBotId, HouseBotId, HouseBotId]
+/** A house bot id, or `mine:` and the id of one of your own bots. */
+type Rivals = [string, string, string]
 
 const isBot = (id: string | null): id is HouseBotId => houseBots.some((b) => b.id === id)
 const PLACES = ['', 'You won!', 'Second place', 'Third place', 'Fourth place']
 
-function firstRivals(): Rivals {
+function firstRivals(shelf: Shelf): Rivals {
   const wanted = new URLSearchParams(location.search).get('vs')
   if (isBot(wanted)) return ['random', 'random', wanted]
 
@@ -32,7 +34,7 @@ function firstRivals(): Rivals {
 
   return defaults.map((fallback, i) => {
     const id = saved[i]
-    return typeof id === 'string' && isBot(id) ? id : fallback
+    return typeof id === 'string' && (isBot(id) || shelf.bots.some((b) => `mine:${b.id}` === id)) ? id : fallback
   }) as Rivals
 }
 
@@ -46,8 +48,9 @@ export function Play() {
   const { me, refresh } = useMe()
   const [challenger, setChallenger] = useState<BotSource | null>(null)
   const [ready, setReady] = useState(() => !location.hash.startsWith('#c='))
-  const [code, setCode] = useState(() => read('code', starter))
-  const [rivals, setRivals] = useState(firstRivals)
+  const [shelf, setShelf] = useState(() => loadShelf(starter))
+  const code = activeBot(shelf).code
+  const [rivals, setRivals] = useState(() => firstRivals(shelf))
   const [match, setMatch] = useState<Match | null>(null)
   const [finished, setFinished] = useState(false)
   const [busy, setBusy] = useState<string | null>('Starting your first match')
@@ -69,10 +72,14 @@ export function Play() {
 
   const bots = useCallback(
     () => {
-      const others = rivals.map((id) => houseBot(id))
+      const others = rivals.map((id) => {
+        const own = shelf.bots.find((b) => `mine:${b.id}` === id)
+        // A deleted bot leaves its seat to Wobble.
+        return own ? { name: own.name, code: own.code } : houseBot(isBot(id) ? id : 'random')
+      })
       return [{ name: 'You', code }, ...(challenger ? [challenger, ...others.slice(1)] : others)]
     },
-    [code, rivals, challenger],
+    [code, rivals, challenger, shelf],
   )
 
   async function run(seed: number, opening = false) {
@@ -165,9 +172,22 @@ export function Play() {
     return () => removeEventListener('keydown', onKey, true)
   }, [ready])
 
+  // Saved at once, so the move from the old single bot happens even if nothing is edited.
+  useEffect(() => saveShelf(shelf), [shelf])
+
   function edit(next: string) {
-    setCode(next)
-    write('code', next)
+    setShelf((before) => changeActive(before, { code: next }))
+  }
+  function rename() {
+    const wanted = prompt('A new name for this bot', activeBot(shelf).name)
+    if (wanted?.trim()) setShelf(changeActive(shelf, { name: freeName(shelf, wanted, shelf.active) }))
+  }
+  function remove() {
+    if (!confirm(`Delete "${activeBot(shelf).name}"? This cannot be undone.`)) return
+    const next = rivals.map((id) => (id === `mine:${shelf.active}` ? 'random' : id)) as Rivals
+    setRivals(next)
+    write('rivals', next)
+    setShelf(removeActive(shelf))
   }
   function onEnd() {
     setFinished(true)
@@ -188,6 +208,30 @@ export function Play() {
   return (
     <main className="play">
       <section className="code" aria-label="Your code">
+        <div className="bar shelf">
+          <label>
+            Bot{' '}
+            <select aria-label="Bot" value={shelf.active} disabled={busy !== null} onChange={(e) => setShelf({ ...shelf, active: e.target.value })}>
+              {shelf.bots.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="plain" disabled={busy !== null || shelf.bots.length >= MAX_BOTS} onClick={() => setShelf(addBot(shelf, 'My bot', starter))}>
+            New
+          </button>
+          <button className="plain" disabled={busy !== null || shelf.bots.length >= MAX_BOTS} onClick={() => setShelf(addBot(shelf, `${activeBot(shelf).name} copy`, code))}>
+            Copy
+          </button>
+          <button className="plain" disabled={busy !== null} onClick={rename}>
+            Rename
+          </button>
+          <button className="plain" disabled={busy !== null || shelf.bots.length === 1} onClick={remove}>
+            Delete
+          </button>
+        </div>
         <div className="bar">
           <button className="tile primary" disabled={busy !== null} onClick={() => void run(randomSeed())}>
             Run match
@@ -216,7 +260,7 @@ export function Play() {
           />
         ) : (
           <Suspense fallback={<p className="loading">Opening the editor</p>}>
-            <Editor value={code} onChange={edit} />
+            <Editor key={shelf.active} value={code} onChange={edit} />
           </Suspense>
         )}
       </section>
@@ -265,7 +309,7 @@ export function Play() {
               value={rival}
               aria-label={`Opponent ${i + 1}`}
               onChange={(e) => {
-                const next = rivals.with(i, e.target.value as HouseBotId) as Rivals
+                const next = rivals.with(i, e.target.value) as Rivals
                 setRivals(next)
                 write('rivals', next)
               }}
@@ -275,6 +319,15 @@ export function Play() {
                   {b.name}
                 </option>
               ))}
+              {shelf.bots.length > 1 && (
+                <optgroup label="Your bots">
+                  {shelf.bots.map((b) => (
+                    <option key={b.id} value={`mine:${b.id}`}>
+                      {b.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
           ))}
         </fieldset>
