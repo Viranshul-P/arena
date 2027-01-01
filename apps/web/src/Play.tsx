@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { hashBot } from '@arena/engine'
 import { describeDeath, houseBots, snakeRoyale, type HouseBotId } from '@arena/snake-royale'
 import starter from '@arena/snake-royale/bots/starter.js?raw'
 import type { BotSource } from '@arena/sandbox'
@@ -58,6 +59,7 @@ export function Play() {
     new URLSearchParams(location.search).get('signin') === 'failed' ? 'GitHub sign-in did not finish. Try again' : null,
   )
   const [record, setRecord] = useState<string | null>(null)
+  const [codeHash, setCodeHash] = useState<string | null>(null)
   const [done, setDone] = useState<Goal[]>(() => read<Goal[]>('goals', []))
   // Phones get a plain text box. Monaco is several megabytes and does not support touch keyboards.
   const [small] = useState(() => matchMedia('(max-width: 900px), (pointer: coarse)').matches)
@@ -148,6 +150,16 @@ export function Play() {
     }
     setBusy(null)
   }
+
+  useEffect(() => {
+    let active = true
+    void hashBot(code).then((hash) => {
+      if (active) setCodeHash(hash)
+    })
+    return () => {
+      active = false
+    }
+  }, [code])
 
   const runRef = useRef(run)
   useEffect(() => {
@@ -249,6 +261,11 @@ export function Play() {
             Start over
           </button>
         </div>
+        {me?.user && me.current && codeHash && (
+          <p className="small" role="status">
+            {codeHash === me.current ? 'This version is on the ladder' : 'Changed since you submitted'}
+          </p>
+        )}
         {small ? (
           <textarea
             value={code}
