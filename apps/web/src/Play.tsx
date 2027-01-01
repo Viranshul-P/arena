@@ -7,7 +7,7 @@ import { api, messageOf, useMe } from './api.ts'
 import { houseBot, randomSeed, runMatch, type Match } from './arena.ts'
 import { makeChallenge, readChallenge } from './challenge.ts'
 import { shareLink } from './share.ts'
-import { Player } from './Player.tsx'
+import { Player, type PlayerHandle } from './Player.tsx'
 import { read, write } from './storage.ts'
 
 const Editor = lazy(() => import('./Editor.tsx'))
@@ -44,6 +44,7 @@ function verdict({ replay: { result } }: Match, challenger: BotSource | null): s
 }
 
 export function Play() {
+  const player = useRef<PlayerHandle>(null)
   const { me, refresh } = useMe()
   const [challenger, setChallenger] = useState<BotSource | null>(null)
   const [ready, setReady] = useState(() => !location.hash.startsWith('#c='))
@@ -245,7 +246,7 @@ export function Play() {
         <p className="cause">
           {!error && !busy && !record && finished && myDeath && `${describeDeath(0, myDeath, match!.names)} on turn ${myDeath.turn}`}
         </p>
-        {match && <Player key={match.replay.hashes.at(-1)! + match.replay.seed + match.replay.bots[0]!.hash} {...match} onEnd={onEnd} />}
+        {match && <Player key={match.replay.hashes.at(-1)! + match.replay.seed + match.replay.bots[0]!.hash} {...match} ref={player} observation onEnd={onEnd} />}
 
         {(mine.length > 0 || logs.length > 0) && (
           <div className="messages">
@@ -253,13 +254,13 @@ export function Play() {
             <ul>
               {mine.map((s) => (
                 <li key={`s${s.turn}`} className="strike">
-                  <b>Turn {s.turn}</b> {s.reason}
+                  <button className="tile" onClick={() => player.current?.jump(s.turn)}>Turn {s.turn}</button> {s.reason}
                   {s.disqualified ? '. Third strike, so your snake is out.' : ''}
                 </li>
               ))}
               {logs.slice(0, 200).map((l, i) => (
                 <li key={i}>
-                  <b>Turn {l.turn}</b> {l.text}
+                  <button className="tile" onClick={() => player.current?.jump(l.turn)}>Turn {l.turn}</button> {l.text}
                 </li>
               ))}
             </ul>

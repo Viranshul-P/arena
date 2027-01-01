@@ -707,3 +707,13 @@ aside section + section {
     height: auto;
   }
 }
+
+.observation pre {
+  max-height: 24rem;
+  overflow: auto;
+  max-width: 100%;
+}
+
+.observation summary {
+  cursor: pointer;
+}
