@@ -22,7 +22,15 @@ Thank you for helping! You do not need any account except GitHub, and no paid to
 6. **Test it:** `pnpm check`. If you changed the site, also look at it on a narrow window.
 7. **Open a pull request** that starts with `Closes #<issue number>`.
 
+The checks on your first pull request wait until a maintainer starts them. That is normal, and you do not need to do anything.
+
 Stuck? Ask on the issue. No question is too small.
+
+## After your first one
+
+Please come back! When a pull request is merged you have a free place for the next issue, and the medium and hard ones are easier once you know the code.
+
+⭐ If you enjoy Arena, [star the repository](https://github.com/Viranshul-P/arena). It helps other players and contributors find it. It is optional, and every pull request is reviewed the same way with or without it.
 
 ## Pick by what you like
 

@@ -3,12 +3,13 @@ import { Hono } from 'hono'
 import { currentUser, devLoginAllowed, requireUser } from './auth.ts'
 import { DAY, GAME, Problem, type App, type Env } from './env.ts'
 import { latestSeason, rank } from './tables.ts'
-import type { League, Me, Row } from './types.ts'
+import type { League, Me, Row, Strike } from './types.ts'
 
 export const SUBMISSIONS_A_DAY = 5
 export const MAX_CODE_BYTES = 100 * 1024
 const LEAGUES_EACH = 10
 const LEAGUE_SIZE = 200
+const STRIKES_SHOWN = 20
 
 const today = () => Math.floor(Date.now() / DAY) * DAY
 
@@ -31,6 +32,19 @@ players.get('/me', async (c) => {
     submissionsLeft: SUBMISSIONS_A_DAY - (row?.used ?? 0),
     current: row?.current ?? null,
   })
+})
+
+/** Why the signed-in player's bot got strikes lately. There is no way to ask for anyone else's. */
+players.get('/me/strikes', async (c) => {
+  const user = await requireUser(c)
+  const { results } = await c.env.DB.prepare(
+    `SELECT match_id AS "match", turn, reason, disqualified FROM strikes WHERE user_id = ?
+     ORDER BY match_id DESC, turn LIMIT ${STRIKES_SHOWN}`,
+  )
+    .bind(user.id)
+    .all<Omit<Strike, 'disqualified'> & { disqualified: number }>()
+  c.header('Cache-Control', 'private, no-store')
+  return c.json<Strike[]>(results.map((s) => ({ ...s, disqualified: s.disqualified === 1 })))
 })
 
 /** Saves code as the player's new ranked version. Shared with the local seed command. */

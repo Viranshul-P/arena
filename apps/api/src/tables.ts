@@ -11,6 +11,12 @@ export function latestSeason(env: Env): Promise<Season | null> {
     .first<Season>()
 }
 
+/** All season numbers, newest first. */
+async function seasonNumbers(env: Env): Promise<number[]> {
+  const { results } = await env.DB.prepare('SELECT id FROM seasons WHERE game = ? ORDER BY id DESC').bind(GAME).all<{ id: number }>()
+  return results.map((s) => s.id)
+}
+
 /** Adds ranks to rows that are already sorted. Equal points share a rank. */
 export function rank(rows: Omit<Row, 'rank'>[]): Row[] {
   const ranked: Row[] = []
@@ -66,8 +72,21 @@ tables.get('/rounds/latest', async (c) => {
 })
 
 tables.get('/leaderboard', async (c) => {
-  const season = await latestSeason(c.env)
-  if (!season) return c.json<Leaderboard>({ season: null, updatedAt: null, rows: [] })
+  const wanted = c.req.query('season')
+  let season: Season | null
+  if (wanted === undefined) {
+    season = await latestSeason(c.env)
+  } else {
+    // Only whole numbers: SQLite would otherwise happily match "2.0" or " 2" to season 2.
+    season = /^[1-9][0-9]*$/.test(wanted)
+      ? await c.env.DB.prepare('SELECT id, game, starts_at, ends_at FROM seasons WHERE game = ? AND id = ?')
+          .bind(GAME, Number(wanted))
+          .first<Season>()
+      : null
+    if (!season) throw new Problem(404, 'There is no season with that number')
+  }
+  if (!season) return c.json<Leaderboard>({ season: null, seasons: [], updatedAt: null, rows: [] })
+  const seasons = await seasonNumbers(c.env)
   const [rows, last] = await c.env.DB.batch<unknown>([
     c.env.DB.prepare(
       `SELECT u.login, u.name, u.kind, r.points, r.played, r.wins FROM ratings r JOIN users u ON u.id = r.user_id
@@ -78,6 +97,7 @@ tables.get('/leaderboard', async (c) => {
   c.header('Cache-Control', 'public, max-age=30')
   return c.json<Leaderboard>({
     season,
+    seasons,
     updatedAt: (last!.results[0] as { at: number | null }).at,
     rows: rank(rows!.results as Omit<Row, 'rank'>[]),
   })

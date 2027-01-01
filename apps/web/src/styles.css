@@ -479,6 +479,10 @@ nav a[aria-current] {
 aside section + section {
   margin-top: 2.5rem;
 }
+.seasons {
+  flex-wrap: wrap;
+  margin-bottom: 0.8rem;
+}
 .notice {
   margin-top: 0.8rem;
   font-weight: 700;
@@ -592,6 +596,14 @@ aside section + section {
 .matches a {
   margin-left: auto;
   font-weight: 700;
+}
+.strikes li {
+  padding: 0.3rem 0;
+}
+.strikes code {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .graph {
   margin: 2rem 0;

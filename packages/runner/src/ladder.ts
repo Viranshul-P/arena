@@ -5,12 +5,16 @@
  *   upload  checks every replay against the rules, rates, and sends it  (needs the token, runs no bot code)
  */
 import { availableParallelism } from 'node:os'
-import { hashBot, parseReplay, playReplay, type Replay } from '@arena/engine'
+import { hashBot, MAX_STRIKES, parseReplay, playReplay, type Replay } from '@arena/engine'
 import { planRound, points, rateRound, type MatchResult, type PlannedMatch } from '@arena/rating'
 import type { BotSource, Outcome } from '@arena/sandbox'
 import { snakeRoyale, type Direction } from '@arena/snake-royale'
 import type { Round, RoundResults } from '@arena/api/types'
 import { createHost, loadBot } from './index.ts'
+
+/** A bot can put anything into its error, so only the start of it is kept. */
+const REASON_LENGTH = 200
+const clip = (reason: unknown) => String(reason).slice(0, REASON_LENGTH)
 
 /** Calls the ladder part of the API. The token is added by whoever makes this function. */
 export type LadderApi = (path: string, init?: RequestInit) => Promise<Response>
@@ -69,8 +73,10 @@ export async function playLadder({ round, code }: RoundFile): Promise<Outcome[]>
     return await pool(matches, width, async ({ seed, seats }, _, lane) => {
       const bots = seats.map((id): BotSource => ({ name: names.get(id)!, code: code[id]! }))
       const outcome = await hosts[lane]!.run({ game: snakeRoyale.id, seed, bots })
-      // Strikes and logs are for practice. Dropping them keeps other players' output private.
-      return outcome.status === 'done' ? { ...outcome, report: { ...outcome.report, strikes: [], logs: [] } } : outcome
+      // Logs are for practice and are never kept. Strike reasons go to the site, which shows them to the owner only.
+      if (outcome.status !== 'done') return outcome
+      const strikes = outcome.report.strikes.map((s) => ({ ...s, reason: clip(s.reason) }))
+      return { ...outcome, report: { ...outcome.report, strikes, logs: [] } }
     })
   } finally {
     for (const host of hosts) host.close()
@@ -91,6 +97,7 @@ export async function settle(round: Round, outcomes: Outcome[]): Promise<{ resul
   const matches: RoundResults['matches'] = []
   const players: RoundResults['players'] = []
   const replays = new Map<number, string>()
+  const strikes: RoundResults['strikes'] = []
 
   const rated = plan.map(({ seed, seats }, index): MatchResult => {
     const id = round.id * 100_000 + index
@@ -113,6 +120,14 @@ export async function settle(round: Round, outcomes: Outcome[]): Promise<{ resul
       places = result.places
       matches.push({ id, turns: replay.actions.length, void_reason: null })
       replays.set(id, JSON.stringify(replay))
+      // These cannot be checked against the replay, so they are only ever shown, never used to rate.
+      const counted = seats.map(() => 0)
+      for (const s of Array.isArray(outcome.report.strikes) ? outcome.report.strikes : []) {
+        const seat = s?.player
+        if (!Number.isInteger(seat) || seats[seat] === undefined || !Number.isInteger(s.turn) || s.turn < 0 || s.turn >= replay.actions.length) continue
+        if (++counted[seat]! > MAX_STRIKES) continue
+        strikes.push({ match: id, user: seats[seat]!, turn: s.turn, reason: clip(s.reason), disqualified: s.disqualified === true })
+      }
     } else {
       culprit = seats[outcome.player ?? -1] === undefined ? null : outcome.player
       matches.push({ id, turns: 0, void_reason: String(outcome.reason).slice(0, 200) })
@@ -130,7 +145,7 @@ export async function settle(round: Round, outcomes: Outcome[]): Promise<{ resul
     .filter((e) => table.get(e.id)!.played > 0)
     .map((e) => ({ user: e.id, version: e.version, ...table.get(e.id)!, points: points(table.get(e.id)!) }))
   const digest = await hashBot(JSON.stringify([matches, players, [...replays.values()]]))
-  return { results: { digest, matches, players, ratings }, replays }
+  return { results: { digest, matches, players, ratings, strikes }, replays }
 }
 
 export async function uploadLadder(api: LadderApi, key: string, outcomes: Outcome[]): Promise<{ applied: boolean; matches: number }> {

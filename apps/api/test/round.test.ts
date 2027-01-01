@@ -17,7 +17,7 @@ beforeAll(async () => {
 })
 
 test('before the first round the table is empty, not made up', async () => {
-  expect(await get(session()('/leaderboard'))).toEqual({ season: null, updatedAt: null, rows: [] })
+  expect(await get(session()('/leaderboard'))).toEqual({ season: null, seasons: [], updatedAt: null, rows: [] })
 })
 
 test('the ladder needs its token', async () => {
@@ -117,7 +117,7 @@ const playedBy = async (login: string) =>
 test('different results for a finished round are refused', async () => {
   const round = await get<Round>(ladder('/api/ladder/rounds', { method: 'POST', body: '{"key":"four"}' }))
   const before = await dump()
-  const fake: RoundResults = { digest: 'other', matches: [], players: [], ratings: [] }
+  const fake: RoundResults = { digest: 'other', matches: [], players: [], ratings: [], strikes: [] }
   const response = await ladder(`/api/ladder/rounds/${round.id}/results`, { method: 'POST', body: JSON.stringify(fake) })
   expect(response.status).toBe(409)
   expect(await dump()).toEqual(before)
@@ -145,4 +145,20 @@ test('a new season starts after the old one ends, with fresh ratings', async () 
   const { round } = await planLadder(ladder, 'five')
   expect(round.season).toBe(2)
   expect(round.entrants.every((e) => e.placement && e.mu === 25)).toBe(true)
+})
+
+test('old seasons stay readable, and seasons that do not exist are a 404', async () => {
+  const now = await get<Leaderboard>(session()('/leaderboard'))
+  expect(now.season!.id).toBe(2)
+  expect(now.seasons).toEqual([2, 1])
+  expect(await get<Leaderboard>(session()('/leaderboard?season=2'))).toEqual(now)
+
+  const old = await get<Leaderboard>(session()('/leaderboard?season=1'))
+  expect(old.season!.id).toBe(1)
+  expect(old.seasons).toEqual([2, 1])
+  expect(old.rows.find((r) => r.login === 'asha')!.played).toBeGreaterThan(0)
+
+  for (const season of ['3', '0', '-1', 'abc', '1.0', '1%20OR%201', '']) {
+    expect((await session()(`/leaderboard?season=${season}`)).status, season).toBe(404)
+  }
 })

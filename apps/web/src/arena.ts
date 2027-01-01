@@ -3,10 +3,11 @@ import { MatchHost, type BotSource } from '@arena/sandbox'
 import { houseBots, snakeRoyale, type Direction, type HouseBotId, type State } from '@arena/snake-royale'
 import flood from '@arena/snake-royale/bots/flood.js?raw'
 import greedy from '@arena/snake-royale/bots/greedy.js?raw'
+import hermit from '@arena/snake-royale/bots/hermit.js?raw'
 import random from '@arena/snake-royale/bots/random.js?raw'
 import { api } from './api.ts'
 
-const code: Record<HouseBotId, string> = { random, greedy, flood }
+const code: Record<HouseBotId, string> = { random, greedy, flood, hermit }
 export const houseBot = (id: HouseBotId): BotSource => ({ name: houseBots.find((b) => b.id === id)!.name, code: code[id] })
 
 const host = new MatchHost((onMessage, onError) => {

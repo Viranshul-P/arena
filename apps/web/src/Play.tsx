@@ -25,7 +25,15 @@ const PLACES = ['', 'You won!', 'Second place', 'Third place', 'Fourth place']
 
 function firstRivals(): Rivals {
   const wanted = new URLSearchParams(location.search).get('vs')
-  return ['random', 'random', isBot(wanted) ? wanted : 'greedy']
+  if (isBot(wanted)) return ['random', 'random', wanted]
+
+  const saved = read<string[]>('rivals', [])
+  const defaults: Rivals = ['random', 'random', 'greedy']
+
+  return defaults.map((fallback, i) => {
+    const id = saved[i]
+    return typeof id === 'string' && isBot(id) ? id : fallback
+  }) as Rivals
 }
 
 function verdict({ replay: { result } }: Match, challenger: BotSource | null): string {
@@ -256,7 +264,11 @@ export function Play() {
               key={i}
               value={rival}
               aria-label={`Opponent ${i + 1}`}
-              onChange={(e) => setRivals(rivals.with(i, e.target.value as HouseBotId) as Rivals)}
+              onChange={(e) => {
+                const next = rivals.with(i, e.target.value as HouseBotId) as Rivals
+                setRivals(next)
+                write('rivals', next)
+              }}
             >
               {houseBots.map((b) => (
                 <option key={b.id} value={b.id}>

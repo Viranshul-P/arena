@@ -1,5 +1,6 @@
 import { loadBot } from '@arena/runner'
 import { planLadder, runLadder } from '@arena/runner/ladder'
+import { houseBots } from '@arena/snake-royale'
 import { afterAll, expect, test } from 'vitest'
 import type { LatestRound } from '../src/types.ts'
 import { env, get, ladder, platform, session, signIn } from './helpers.ts'
@@ -20,7 +21,9 @@ test('a real ladder round supplies its timestamp, counts and longest replay', as
     .first<{ id: number; closed_at: number }>()
   const { results: matches } = await env.DB.prepare('SELECT id, turns FROM matches WHERE round_id = ? ORDER BY turns DESC, id')
     .bind(stored!.id).all<{ id: number; turns: number }>()
-  expect(round).toMatchObject({ id: stored!.id, at: stored!.closed_at, bots: 4, matches: matches.length, longest: matches[0] })
+  expect(round).toMatchObject({
+    id: stored!.id, at: stored!.closed_at, bots: houseBots.length + 1, matches: matches.length, longest: matches[0],
+  })
   // Every bot entered on equal points: a win is not an upset.
   expect(round!.upset).toBeNull()
   expect((await session()(`/matches/${round!.longest!.id}`)).status).toBe(200)

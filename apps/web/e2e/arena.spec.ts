@@ -116,3 +116,29 @@ test('every page fits a phone, and code can be edited there @phone', async ({ pa
   await page.getByRole('button', { name: 'Run match' }).click()
   await expect(page.getByText('hello from my phone').first()).toBeVisible()
 })
+
+test('selected opponents survive a reload', async ({ page }) => {
+  await play(page)
+  const opponent = page.getByLabel('Opponent 1')
+  await opponent.selectOption('flood')
+  await page.reload()
+  await expect(opponent).toHaveValue('flood')
+})
+
+test('opponent URL overrides saved preferences', async ({ page }) => {
+  await play(page)
+  await page.getByLabel('Opponent 3').selectOption('random')
+  await page.goto('/play?vs=flood')
+  await expect(page.getByLabel('Opponent 3')).toHaveValue('flood')
+})
+
+test('invalid saved opponents fall back to defaults', async ({ page }) => {
+  await play(page)
+  await page.evaluate(() => {
+    localStorage.setItem('arena.rivals', JSON.stringify(['removed-bot', 'flood', null]))
+  })
+  await page.reload()
+  await expect(page.getByLabel('Opponent 1')).toHaveValue('random')
+  await expect(page.getByLabel('Opponent 2')).toHaveValue('flood')
+  await expect(page.getByLabel('Opponent 3')).toHaveValue('greedy')
+})
