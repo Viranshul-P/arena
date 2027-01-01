@@ -9,14 +9,15 @@ import type { BotSource } from '@arena/sandbox'
 import { snakeRoyale, type State } from '@arena/snake-royale'
 import { createHost, loadBot } from './index.ts'
 
-const HELP = `Usage: pnpm match [bots...] [--game snake-royale] [--games 1] [--seed 1] [--save replay.json]
+const HELP = `Usage: pnpm match [bots...] [--game snake-royale] [--games 1] [--seed 1] [--save replay.json] [--json]
 
 A bot is a path to a .js file, starter, or a house bot:
 ${allGames.map((g) => `  ${g.rules.id}: ${g.houseBots.map((b) => b.id).join(', ')}`).join('\n')}
 Empty seats are filled with house bots.
 
   pnpm match my-bots/snake.js                     one match, turn by turn result
-  pnpm match my-bots/snake.js greedy --games 100  win rates over 100 matches`
+  pnpm match my-bots/snake.js greedy --games 100  win rates over 100 matches
+  pnpm --silent match starter flood --json        one JSON object, for scripts`
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -25,6 +26,7 @@ const { values, positionals } = parseArgs({
     games: { type: 'string', default: '1' },
     seed: { type: 'string', default: '1' },
     save: { type: 'string' },
+    json: { type: 'boolean', default: false },
     help: { type: 'boolean', default: false },
   },
 })
@@ -61,7 +63,7 @@ await Promise.all(
       const outcome = await host.run({ game: rules.id, seed: seed + next++, bots })
       if (outcome.status === 'void') {
         voids++
-        console.log(`Void: ${outcome.reason} (${outcome.player === null ? 'unknown' : bots[outcome.player]!.name})`)
+        if (!values.json) console.log(`Void: ${outcome.reason} (${outcome.player === null ? 'unknown' : bots[outcome.player]!.name})`)
         continue
       }
       const { replay, strikes } = outcome.report
@@ -70,8 +72,10 @@ await Promise.all(
       const last: unknown = playReplay(rules, replay).at(-1)
       if (rules === snakeRoyale) for (const s of (last as State).snakes) if (s.death) deaths[s.death.cause] = (deaths[s.death.cause] ?? 0) + 1
       if (games === 1) {
-        for (const s of strikes) console.log(`Turn ${s.turn}, ${bots[s.player]!.name}: ${s.reason}`)
-        console.log(`Final hash ${replay.hashes.at(-1)}`)
+        if (!values.json) {
+          for (const s of strikes) console.log(`Turn ${s.turn}, ${bots[s.player]!.name}: ${s.reason}`)
+          console.log(`Final hash ${replay.hashes.at(-1)}`)
+        }
         if (values.save) writeFileSync(values.save, JSON.stringify(replay))
       }
     }
@@ -80,6 +84,12 @@ await Promise.all(
 )
 
 const played = games - voids
-console.table(bots.map((b, i) => ({ seat: i + 1, bot: b.name, wins: wins[i], 'win %': Math.round((100 * wins[i]!) / Math.max(1, played)) })))
-console.log(`${matchCount(played, voids)}, ${Math.round(turns / Math.max(1, played))} turns on average, ${Math.round(performance.now() - started)} ms`)
-if (rules === snakeRoyale) console.log('Deaths:', deaths)
+const averageTurns = Math.round(turns / Math.max(1, played))
+if (values.json) {
+  const seats = bots.map((b, i) => ({ seat: i + 1, bot: b.name, wins: wins[i] }))
+  console.log(JSON.stringify({ seats, matches: played, voids, averageTurns, seed }))
+} else {
+  console.table(bots.map((b, i) => ({ seat: i + 1, bot: b.name, wins: wins[i], 'win %': Math.round((100 * wins[i]!) / Math.max(1, played)) })))
+  console.log(`${matchCount(played, voids)}, ${averageTurns} turns on average, ${Math.round(performance.now() - started)} ms`)
+  if (rules === snakeRoyale) console.log('Deaths:', deaths)
+}
