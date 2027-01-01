@@ -508,6 +508,9 @@ aside section + section {
   gap: 1rem;
   min-height: 3.6rem;
 }
+.gap {
+  text-align: center;
+}
 .ladder .me {
   --snake: var(--red);
 }

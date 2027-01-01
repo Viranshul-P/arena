@@ -1,8 +1,10 @@
 import { Hono } from 'hono'
+import { requireUser } from './auth.ts'
 import { DAY, GAME, Problem, type App, type Env } from './env.ts'
 import type { Climber, LatestRound, Leaderboard, MatchSummary, Profile, Row, Season } from './types.ts'
 
 const TOP = 100
+const AROUND = 5
 
 /** The running season, or the last one until the next begins. */
 export function latestSeason(env: Env): Promise<Season | null> {
@@ -23,6 +25,60 @@ export function rank(rows: Omit<Row, 'rank'>[]): Row[] {
   rows.forEach((row, i) => {
     const above = ranked[i - 1]
     ranked.push({ rank: above?.points === row.points ? above.rank : i + 1, ...row })
+  })
+  return ranked
+}
+
+/** The season named in the address, or the latest one. */
+async function chosenSeason(env: Env, wanted: string | undefined): Promise<Season | null> {
+  if (wanted === undefined) return latestSeason(env)
+  // Only whole numbers: SQLite would otherwise happily match "2.0" or " 2" to season 2.
+  const season = /^[1-9][0-9]*$/.test(wanted)
+    ? await env.DB.prepare('SELECT id, game, starts_at, ends_at FROM seasons WHERE game = ? AND id = ?')
+        .bind(GAME, Number(wanted))
+        .first<Season>()
+    : null
+  if (!season) throw new Problem(404, 'There is no season with that number')
+  return season
+}
+
+/**
+ * The rows just above and below one player, if they are not in the top table. The order is the ladder's own:
+ * points, then user id. Every query walks the ratings_by_points index, so none sorts the whole season.
+ */
+async function around(env: Env, seasonId: number, userId: number): Promise<Row[]> {
+  const mine = await env.DB.prepare('SELECT points FROM ratings WHERE season_id = ? AND user_id = ?')
+    .bind(seasonId, userId)
+    .first<{ points: number }>()
+  if (!mine) return []
+  const countAbove = (points: number) =>
+    env.DB.prepare('SELECT COUNT(*) AS n FROM ratings WHERE season_id = ? AND points > ?').bind(seasonId, points)
+  const [higher, tied] = await env.DB.batch<{ n: number }>([
+    countAbove(mine.points),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM ratings WHERE season_id = ? AND points = ? AND user_id < ?').bind(seasonId, mine.points, userId),
+  ])
+  // Where the player stands, counting from 0.
+  const place = higher!.results[0]!.n + tied!.results[0]!.n
+  if (place < TOP) return []
+
+  const row = `SELECT u.login, u.name, u.kind, r.points, r.played, r.wins FROM ratings r JOIN users u ON u.id = r.user_id
+    WHERE r.season_id = ?1`
+  const [above, rest] = await env.DB.batch<Omit<Row, 'rank'>>([
+    env.DB.prepare(`${row} AND r.points >= ?2 AND (r.points > ?2 OR r.user_id < ?3) ORDER BY r.points, r.user_id DESC LIMIT ${AROUND}`)
+      .bind(seasonId, mine.points, userId),
+    // The player and the five below.
+    env.DB.prepare(`${row} AND r.points <= ?2 AND (r.points < ?2 OR r.user_id >= ?3) ORDER BY r.points DESC, r.user_id LIMIT ${AROUND + 1}`)
+      .bind(seasonId, mine.points, userId),
+  ])
+  // Rows that the top table already shows are left out.
+  const before = above!.results.slice(0, Math.min(AROUND, place - TOP)).reverse()
+  const rows = [...before, ...rest!.results]
+  const first = place - before.length
+  const firstRank = (await countAbove(rows[0]!.points).first<{ n: number }>())!.n + 1
+  const ranked: Row[] = []
+  rows.forEach((r, i) => {
+    const previous = ranked[i - 1]
+    ranked.push({ rank: !previous ? firstRank : previous.points === r.points ? previous.rank : first + i + 1, ...r })
   })
   return ranked
 }
@@ -72,19 +128,7 @@ tables.get('/rounds/latest', async (c) => {
 })
 
 tables.get('/leaderboard', async (c) => {
-  const wanted = c.req.query('season')
-  let season: Season | null
-  if (wanted === undefined) {
-    season = await latestSeason(c.env)
-  } else {
-    // Only whole numbers: SQLite would otherwise happily match "2.0" or " 2" to season 2.
-    season = /^[1-9][0-9]*$/.test(wanted)
-      ? await c.env.DB.prepare('SELECT id, game, starts_at, ends_at FROM seasons WHERE game = ? AND id = ?')
-          .bind(GAME, Number(wanted))
-          .first<Season>()
-      : null
-    if (!season) throw new Problem(404, 'There is no season with that number')
-  }
+  const season = await chosenSeason(c.env, c.req.query('season'))
   if (!season) return c.json<Leaderboard>({ season: null, seasons: [], updatedAt: null, rows: [] })
   const seasons = await seasonNumbers(c.env)
   const [rows, last] = await c.env.DB.batch<unknown>([
@@ -101,6 +145,14 @@ tables.get('/leaderboard', async (c) => {
     updatedAt: (last!.results[0] as { at: number | null }).at,
     rows: rank(rows!.results as Omit<Row, 'rank'>[]),
   })
+})
+
+// A separate address, because the ladder above is cached for everyone and this is one player's own.
+tables.get('/leaderboard/me', async (c) => {
+  const user = await requireUser(c)
+  const season = await chosenSeason(c.env, c.req.query('season'))
+  c.header('Cache-Control', 'private, no-store')
+  return c.json<Row[]>(season ? await around(c.env, season.id, user.id) : [])
 })
 
 tables.get('/climbers', async (c) => {

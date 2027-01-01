@@ -12,9 +12,9 @@ export function Tag({ kind }: { kind: Kind }) {
 }
 
 /** The table as snakes: the more points, the longer the snake. */
-function Snakes({ rows }: { rows: Row[] }) {
+function Snakes({ rows, scale = rows }: { rows: Row[]; scale?: Row[] }) {
   const { me } = useMe()
-  const all = rows.map((r) => r.points)
+  const all = scale.map((r) => r.points)
   const low = Math.min(0, ...all)
   const span = Math.max(1, Math.max(...all) - low)
   return (
@@ -31,6 +31,20 @@ function Snakes({ rows }: { rows: Row[] }) {
         </li>
       ))}
     </ol>
+  )
+}
+
+/** Your own corner of the ladder, when you are too far down to be in the table above. */
+function AroundMe({ path, top }: { path: string; top: Row[] }) {
+  const { data, error } = useApi<Row[]>(path)
+  if (error) return <p role="alert">{error}.</p>
+  if (!data?.length) return null
+  return (
+    <section aria-label="Around you">
+      <p className="gap" aria-hidden="true">⋯</p>
+      <h2>Around you</h2>
+      <Snakes rows={data} scale={[...top, ...data]} />
+    </section>
   )
 }
 
@@ -79,6 +93,7 @@ function LastRound() {
 }
 
 export function LadderPage() {
+  const { me } = useMe()
   // The season to show is in the address, so an old table can be shared.
   const [wanted] = useState(() => new URLSearchParams(location.search).get('season'))
   const { data, error } = useApi<Leaderboard>(wanted === null ? '/leaderboard' : `/leaderboard?season=${encodeURIComponent(wanted)}`)
@@ -122,6 +137,9 @@ export function LadderPage() {
           <p className="notice">Rows marked "sample data" are made-up bots from the local setup, not real players.</p>
         )}
         {data && data.rows.length > 0 && <Snakes rows={data.rows} />}
+        {me?.user && data && data.rows.length > 0 && (
+          <AroundMe path={wanted === null ? '/leaderboard/me' : `/leaderboard/me?season=${encodeURIComponent(wanted)}`} top={data.rows} />
+        )}
       </div>
       <aside>
         {current && <LastRound />}
