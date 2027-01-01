@@ -56,7 +56,7 @@ export function Play() {
     new URLSearchParams(location.search).get('signin') === 'failed' ? 'GitHub sign-in did not finish. Try again' : null,
   )
   const [record, setRecord] = useState<string | null>(null)
-  const [codeHash, setCodeHash] = useState<{ code: string; hash: string } | null>(null)
+  const [codeHash, setCodeHash] = useState<string | null>(null)
   const [done, setDone] = useState<Goal[]>(() => read<Goal[]>('goals', []))
   // Phones get a plain text box. Monaco is several megabytes and does not support touch keyboards.
   const [small] = useState(() => matchMedia('(max-width: 900px), (pointer: coarse)').matches)
@@ -147,7 +147,7 @@ export function Play() {
   useEffect(() => {
     let active = true
     void hashBot(code).then((hash) => {
-      if (active) setCodeHash({ code, hash })
+      if (active) setCodeHash(hash)
     })
     return () => {
       active = false
@@ -217,9 +217,9 @@ export function Play() {
             Start over
           </button>
         </div>
-        {me?.user && me.current && codeHash?.code === code && (
+        {me?.user && me.current && codeHash && (
           <p className="small" role="status">
-            {codeHash.hash === me.current ? 'This version is on the ladder' : 'Changed since you submitted'}
+            {codeHash === me.current ? 'This version is on the ladder' : 'Changed since you submitted'}
           </p>
         )}
         {small ? (
