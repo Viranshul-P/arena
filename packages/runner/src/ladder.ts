@@ -124,7 +124,7 @@ export async function settle(round: Round, outcomes: Outcome[]): Promise<{ resul
       const counted = seats.map(() => 0)
       for (const s of Array.isArray(outcome.report.strikes) ? outcome.report.strikes : []) {
         const seat = s?.player
-        if (seats[seat] === undefined || !Number.isInteger(s.turn) || s.turn < 0 || s.turn >= replay.actions.length) continue
+        if (!Number.isInteger(seat) || seats[seat] === undefined || !Number.isInteger(s.turn) || s.turn < 0 || s.turn >= replay.actions.length) continue
         if (++counted[seat]! > MAX_STRIKES) continue
         strikes.push({ match: id, user: seats[seat]!, turn: s.turn, reason: clip(s.reason), disqualified: s.disqualified === true })
       }

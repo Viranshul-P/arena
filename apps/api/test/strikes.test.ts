@@ -38,7 +38,7 @@ test('made-up strikes are dropped or cut before they are sent', async () => {
   const first = outcomes[0]!
   if (first.status !== 'done') throw new Error(first.reason)
   const fake = { turn: 0, player: 0, reason: 'y'.repeat(9000), disqualified: false }
-  first.report.strikes = [{ ...fake, player: 9 }, { ...fake, turn: -1 }, { ...fake, turn: 1e9 }, ...Array(50).fill(fake)]
+  first.report.strikes = [{ ...fake, player: 9 }, { ...fake, player: 'length' as never }, { ...fake, player: '1' as never }, { ...fake, turn: -1 }, { ...fake, turn: 1e9 }, ...Array(50).fill(fake)]
   const { results } = await settle(file.round, outcomes)
   const kept = results.strikes.filter((s) => s.match === results.matches[0]!.id)
   expect(kept).toHaveLength(3)
