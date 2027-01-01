@@ -29,12 +29,13 @@ export interface Match {
   names: string[]
   replay: Replay
   strikes: MatchReport['strikes']
+  ticks: MatchReport['ticks']
   logs: MatchReport['logs']
 }
 
 export function openReplay(replay: Replay): Match {
   const states = playReplay(snakeRoyale, replay as Replay<Direction>)
-  return { states, names: replay.bots.map((b) => b.name), replay, strikes: [], logs: [] }
+  return { states, names: replay.bots.map((b) => b.name), replay, strikes: [], logs: [], ticks: [] }
 }
 
 /** Runs a match in the sandbox worker. Throws an Error with a readable message if it was void. */
@@ -44,6 +45,6 @@ export async function runMatch(seed: number, bots: BotSource[]): Promise<Match> 
     const who = outcome.player === null ? 'A bot' : bots[outcome.player]!.name
     throw new Error(`Match stopped because of ${who}. ${outcome.reason}.`)
   }
-  const { replay, strikes, logs } = outcome.report
-  return { ...openReplay(replay), strikes, logs }
+  const { replay, strikes, logs, ticks } = outcome.report
+  return { ...openReplay(replay), strikes, logs, ticks }
 }

@@ -110,3 +110,20 @@ test('a recursive flood fill of a whole board fits in the stack', () => {
   }`)
   expect(reply).toEqual({ action: 289 })
 })
+
+test('turn ticks repeat with the same seed and stop at the budget', () => {
+  function sample() {
+    const bot = createBot(quickjs, 'function act(o) { let n = 0; while (n < o.limit) n++; return n }', 42)
+    const ticks = [30000, 0, 5000000].map((limit) => {
+      bot.act(JSON.stringify({ limit }))
+      return bot.lastTurnTicks
+    })
+    bot.dispose()
+    return ticks
+  }
+  const ticks = sample()
+  expect(sample()).toEqual(ticks)
+  expect(ticks[0]).toBeGreaterThan(0)
+  expect(ticks[1]).toBe(0)
+  expect(ticks[2]).toBe(LIMITS.turnTicks)
+})
