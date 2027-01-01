@@ -37,7 +37,7 @@ Please come back! When a pull request is merged you have a free place for the ne
 | You like | Start with |
 | --- | --- |
 | Playing | [Make your first bot](docs/first-bot.md), then a house bot issue |
-| Drawing levels | A map. It is a picture made of text in `games/snake-royale/src/maps.ts` |
+| Drawing levels | A map. It is a picture made of text in `games/snake-royale/src/maps.ts`. Add new ones; never change one that is there |
 | Websites | Issues labelled `area: web` |
 | Servers and databases | Issues labelled `area: api` |
 | Game design | [Add a new game](docs/new-game.md) |
