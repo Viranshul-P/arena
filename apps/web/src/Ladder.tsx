@@ -1,4 +1,4 @@
-import type { Climber, Kind, Leaderboard, League, Row } from '@arena/api/types'
+import type { Climber, Kind, LatestRound, Leaderboard, League, Row } from '@arena/api/types'
 import { useState, type CSSProperties } from 'react'
 import { api, messageOf, useApi, useMe } from './api.ts'
 import { shareLink } from './share.ts'
@@ -58,6 +58,26 @@ function Climbers() {
   )
 }
 
+function LastRound() {
+  const { data, error } = useApi<LatestRound>('/rounds/latest')
+  const round = data?.round
+  if (!round) return error ? <p role="alert">{error}.</p> : null
+  return (
+    <section>
+      <h2>Last round</h2>
+      <p>{new Date(round.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}.</p>
+      <p>{round.bots} bots played {round.matches} matches.</p>
+      {round.upset && (
+        <p>Biggest upset: <a href={`/match/${round.upset.id}`}>{round.upset.name} won</a>,
+          {' '}starting {round.upset.gap} points behind the strongest rival.</p>
+      )}
+      {round.longest && (
+        <p>Longest match: <a href={`/match/${round.longest.id}`}>{round.longest.turns} turns</a>.</p>
+      )}
+    </section>
+  )
+}
+
 export function LadderPage() {
   const { data, error } = useApi<Leaderboard>('/leaderboard')
   const season = data?.season
@@ -87,6 +107,7 @@ export function LadderPage() {
         {data && data.rows.length > 0 && <Snakes rows={data.rows} />}
       </div>
       <aside>
+        <LastRound />
         {season && <Climbers />}
         <section>
           <h2>How points work</h2>

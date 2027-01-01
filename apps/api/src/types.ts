@@ -39,6 +39,16 @@ export interface Climber {
   points: number
   climb: number
 }
+export interface LatestRound {
+  round: {
+    id: number
+    at: number
+    bots: number
+    matches: number
+    upset: { id: number; login: string; name: string; gap: number } | null
+    longest: { id: number; turns: number } | null
+  } | null
+}
 export interface MatchSummary {
   id: number
   place: number | null

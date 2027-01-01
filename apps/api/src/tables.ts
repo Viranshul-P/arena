@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { DAY, GAME, Problem, type App, type Env } from './env.ts'
-import type { Climber, Leaderboard, MatchSummary, Profile, Row, Season } from './types.ts'
+import type { Climber, LatestRound, Leaderboard, MatchSummary, Profile, Row, Season } from './types.ts'
 
 const TOP = 100
 
@@ -28,6 +28,42 @@ export function monday(now: number): number {
 }
 
 export const tables = new Hono<App>()
+
+tables.get('/rounds/latest', async (c) => {
+  const round = await c.env.DB.prepare(
+    `SELECT r.id, r.closed_at AS at FROM rounds r JOIN seasons s ON s.id = r.season_id
+     WHERE s.game = ? AND r.closed_at IS NOT NULL ORDER BY r.id DESC LIMIT 1`,
+  ).bind(GAME).first<{ id: number; at: number }>()
+  c.header('Cache-Control', 'public, max-age=30')
+  if (!round) return c.json<LatestRound>({ round: null })
+  const [counts, upsets, longest] = await c.env.DB.batch<unknown>([
+    c.env.DB.prepare(
+      `SELECT COUNT(DISTINCT m.id) AS matches, COUNT(DISTINCT p.user_id) AS bots
+       FROM matches m LEFT JOIN match_players p ON p.match_id = m.id WHERE m.round_id = ?`,
+    ).bind(round.id),
+    // rivals = total points minus this bot's points. A larger rivals value means a weaker bot.
+    // Require a sole win by the strictly weakest bot; rank upsets by the gap to its strongest rival.
+    c.env.DB.prepare(
+      `SELECT m.id, u.login, u.name, p.rivals - MIN(o.rivals) AS gap
+       FROM matches m JOIN match_players p ON p.match_id = m.id
+       JOIN users u ON u.id = p.user_id
+       JOIN match_players o ON o.match_id = m.id AND o.seat <> p.seat
+       WHERE m.round_id = ? AND m.void_reason IS NULL AND p.place = 1
+       GROUP BY m.id, p.seat
+       HAVING p.rivals > MAX(o.rivals) AND MIN(o.place) > 1
+       ORDER BY gap DESC, m.id LIMIT 1`,
+    ).bind(round.id),
+    c.env.DB.prepare(
+      'SELECT id, turns FROM matches WHERE round_id = ? AND void_reason IS NULL ORDER BY turns DESC, id LIMIT 1',
+    ).bind(round.id),
+  ])
+  return c.json<LatestRound>({ round: {
+    ...round,
+    ...(counts!.results[0] as { bots: number; matches: number }),
+    upset: (upsets!.results[0] as NonNullable<LatestRound['round']>['upset'] | undefined) ?? null,
+    longest: (longest!.results[0] as NonNullable<LatestRound['round']>['longest'] | undefined) ?? null,
+  } })
+})
 
 tables.get('/leaderboard', async (c) => {
   const season = await latestSeason(c.env)
