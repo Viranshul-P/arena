@@ -9,7 +9,7 @@ const freeze = <T>(value: T): T => {
 }
 /** The same game, but it throws if a method changes something it was given. */
 function strict(game: AnyGame): AnyGame {
-  return { ...game, init: (seed) => freeze(game.init(seed)), step: (state, actions) => freeze(game.step(state, actions)) }
+  return { ...game, init: (seed, setup) => freeze(game.init(seed, setup)), step: (state, actions) => freeze(game.step(state, actions)) }
 }
 
 // What every game must do, whatever its rules are. A new game gets these tests by being in the list.
@@ -19,8 +19,9 @@ describe.each(games)('$rules.id', ({ rules, houseBots }) => {
     Promise.all(Array.from({ length: rules.players }, async (_, i) => ({ name: `B${i}`, hash: await hashBot(''), act: () => ({ action: null }) })))
 
   test('init depends only on the seed', () => {
-    for (const seed of [0, 1, 2 ** 32 - 1]) expect(rules.init(seed)).toEqual(rules.init(seed))
-    expect(new Set([1, 2, 3, 4, 5].map((seed) => JSON.stringify(rules.init(seed)))).size).toBeGreaterThan(1)
+    const start = (seed: number) => rules.init(seed, rules.setup?.(seed))
+    for (const seed of [0, 1, 2 ** 32 - 1]) expect(start(seed)).toEqual(start(seed))
+    expect(new Set([1, 2, 3, 4, 5].map((seed) => JSON.stringify(start(seed)))).size).toBeGreaterThan(1)
   })
 
   test('broken bots are disqualified and the match ends', async () => {
@@ -37,7 +38,7 @@ describe.each(games)('$rules.id', ({ rules, houseBots }) => {
       // One player gives up at a random moment. The others play the safe move.
       const quitter = randInt(rng, rules.players)
       const quits = randInt(rng, 40)
-      let state = game.init(seed)
+      let state = game.init(seed, game.setup?.(seed))
       const bots = Array.from({ length: rules.players }, (_, player) => ({
         name: `B${player}`,
         hash: '',

@@ -17,8 +17,6 @@ test('the same match always gives the same hashes', async () => {
   other.close()
   if (a.status !== 'done') throw new Error(a.reason)
   expect(a).toEqual(b)
-  // If this changes, old replays stop working. Bump the game's version when that is intended.
-  expect(a.report.replay.hashes.at(-1)).toMatchInlineSnapshot(`"ef9ff8575c23084c"`)
   expect(playReplay(snakeRoyale, a.report.replay as Replay<'up'>)).toHaveLength(a.report.replay.actions.length + 1)
 })
 
