@@ -1,6 +1,7 @@
 import { hashBot } from '@arena/engine'
 import { Hono } from 'hono'
 import { clearSession, currentUser, devLoginAllowed, requireUser } from './auth.ts'
+import { createCollegeRoutes } from './colleges.ts'
 import { DAY, GAME, Problem, type App, type Env } from './env.ts'
 import { latestSeason, rank } from './tables.ts'
 import type { League, Me, Row, SnapshotEntrant, Strike } from './types.ts'
@@ -14,6 +15,7 @@ const STRIKES_SHOWN = 20
 const today = () => Math.floor(Date.now() / DAY) * DAY
 
 export const players = new Hono<App>()
+players.route('/', createCollegeRoutes())
 
 players.get('/me', async (c) => {
   const user = await currentUser(c)
@@ -197,10 +199,10 @@ players.post('/leagues', async (c) => {
 
 async function findLeague(env: Env, code: string) {
   const league = await env.DB.prepare(
-    'SELECT l.id, l.code, l.name, u.name AS owner FROM leagues l JOIN users u ON u.id = l.owner_id WHERE l.code = ?',
+    'SELECT l.id, l.code, l.name, l.kind, u.name AS owner FROM leagues l JOIN users u ON u.id = l.owner_id WHERE l.code = ?',
   )
     .bind(code)
-    .first<{ id: number; code: string; name: string; owner: string }>()
+    .first<{ id: number; code: string; name: string; kind: string; owner: string }>()
   if (!league) throw new Problem(404, 'That league does not exist. Check the invite link')
   return league
 }
@@ -229,6 +231,9 @@ players.get('/leagues/:code', async (c) => {
 players.post('/leagues/:code/join', async (c) => {
   const user = await requireUser(c)
   const league = await findLeague(c.env, c.req.param('code'))
+  if (league.kind === 'college') {
+    throw new Problem(403, 'College leagues require academic email verification')
+  }
   const members = 'SELECT COUNT(*) FROM league_members WHERE league_id = ?1'
   await c.env.DB.prepare(`INSERT OR IGNORE INTO league_members SELECT ?1, ?2 WHERE (${members}) < ${LEAGUE_SIZE}`)
     .bind(league.id, user.id)

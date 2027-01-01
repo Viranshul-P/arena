@@ -1,4 +1,4 @@
-import type { Climber, Kind, LatestRound, Leaderboard, League, Row } from '@arena/api/types'
+import type { Climber, CollegeRow, Kind, LatestRound, Leaderboard, League, Row } from '@arena/api/types'
 import { useState, type CSSProperties } from 'react'
 import { api, messageOf, useApi, useMe } from './api.ts'
 import { shareLink } from './share.ts'
@@ -78,6 +78,48 @@ function LastRound() {
   )
 }
 
+function CollegeLeagues() {
+  const { data, error, reload } = useApi<CollegeRow[]>('/colleges')
+  const [note, setNote] = useState<string | null>(null)
+  return (
+    <section>
+      <h2>College leagues</h2>
+      <p>
+        Each college&apos;s score is the average points of its top 5 active players, so larger schools cannot win purely by
+        headcount. A college needs at least 3 active players to appear on the ranked table.
+      </p>
+      {error && <p role="alert">{error}.</p>}
+      {data && data.length === 0 && <p>No colleges have reached 3 active players yet.</p>}
+      {data && data.length > 0 && (
+        <ol className="ladder">
+          {data.map((college) => (
+            <li key={college.code} className={college.member ? 'me' : undefined}>
+              <b className="rank">{college.rank}</b>
+              <span className="who">
+                <a href={`/league/${college.code}`}>{college.name}</a>
+                <small>{college.activePlayers} active of {college.totalPlayers} players</small>
+              </span>
+              <span className="points">{college.score}</span>
+              {college.member && (
+                <button
+                  className="plain"
+                  onClick={() =>
+                    confirm(`Leave ${college.name}?`) &&
+                    void api(`/colleges/${college.code}/leave`, {}).then(reload, (e) => setNote(messageOf(e)))
+                  }
+                >
+                  Leave
+                </button>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+      {note && <p role="status">{note}</p>}
+    </section>
+  )
+}
+
 export function LadderPage() {
   // The season to show is in the address, so an old table can be shared.
   const [wanted] = useState(() => new URLSearchParams(location.search).get('season'))
@@ -122,6 +164,7 @@ export function LadderPage() {
           <p className="notice">Rows marked "sample data" are made-up bots from the local setup, not real players.</p>
         )}
         {data && data.rows.length > 0 && <Snakes rows={data.rows} />}
+        <CollegeLeagues />
       </div>
       <aside>
         {current && <LastRound />}

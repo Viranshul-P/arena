@@ -12,6 +12,8 @@ export interface Env {
   LADDER_TOKEN?: string
   /** "true" only in local development. Allows signing in as anyone. */
   DEV_LOGIN?: string
+  /** Comma-separated academic domain suffixes (e.g. ".edu,.ac.in"). */
+  ACADEMIC_DOMAINS?: string
 }
 export type App = { Bindings: Env }
 export type Ctx = Context<App>
