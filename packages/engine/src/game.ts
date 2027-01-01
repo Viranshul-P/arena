@@ -12,7 +12,16 @@ export interface Game<State, Action, Observation> {
   /** Bump this whenever a rule changes. Old replays only play back on the version that made them. */
   version: string
   players: number
-  init(seed: number): State
+  /**
+   * Only for a game where the seed alone cannot rebuild a match later, such as one that picks from a list
+   * which grows. Chooses that value for a new match. The replay records it.
+   */
+  setup?(seed: number): string
+  /**
+   * setup is the value the replay recorded, or undefined if it has none. It can come from a file a stranger
+   * wrote, so throw a readable Error for any value the game does not know.
+   */
+  init(seed: number, setup?: string): State
   /** What this player's bot sees, or null when the player is out and has no move to make. */
   observe(state: State, player: number): Observation | null
   /** Returns the action if a bot may play it, or null if it is not a move at all. */
