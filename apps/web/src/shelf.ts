@@ -28,8 +28,11 @@ export function loadShelf(starter: string): Shelf {
     }
   })
   if (!bots.length) bots.push({ id: '1', name: 'My bot', code: read('code', starter) })
-  const active = read('active', '')
-  return { active: bots.some((b) => b.id === active) ? active : bots[0]!.id, bots }
+  const saved = read('active', '')
+  const active = bots.some((b) => b.id === saved) ? saved : bots[0]!.id
+  // saveShelf keeps the old key equal to the bot being edited. If it differs, something else wrote newer code there.
+  const code = read('code', '')
+  return { active, bots: code ? bots.map((b) => (b.id === active ? { ...b, code } : b)) : bots }
 }
 
 export function saveShelf({ active, bots }: Shelf): void {
