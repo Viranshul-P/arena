@@ -19,6 +19,12 @@ CREATE TABLE college_verifications (
   PRIMARY KEY (user_id, college_id)
 ) WITHOUT ROWID;
 
+CREATE TABLE college_email_sends (
+  email_hmac TEXT NOT NULL,
+  sent_at INTEGER NOT NULL
+);
+CREATE INDEX college_email_sends_by_hmac ON college_email_sends (email_hmac, sent_at);
+
 -- Seed colleges directly via migration (no admin endpoint).
 -- Uses house.wobble (id=1) as the system owner for seeded college leagues.
 INSERT INTO leagues (code, name, kind, email_domain, owner_id, created_at) VALUES

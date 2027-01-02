@@ -173,13 +173,13 @@ export function createCollegeRoutes(mailer?: Mailer) {
     const normalizedEmail = normalizeCollegeEmail(deliveryEmail)
     const emailHmac = await hmacSha256(secret, `email:${college.id}:${normalizedEmail}`)
 
+    await c.env.DB.prepare('DELETE FROM college_email_sends WHERE sent_at < ?').bind(now - HOURLY_WINDOW_MS).run()
     const inboxRow = await c.env.DB.prepare(
-      `SELECT COALESCE(SUM(CASE WHEN hour_window_start >= ?3 THEN hour_count ELSE 0 END), 0) AS total
-       FROM college_verifications WHERE college_id = ?1 AND email_hmac = ?2`,
+      'SELECT COUNT(*) AS n FROM college_email_sends WHERE email_hmac = ? AND sent_at >= ?',
     )
-      .bind(college.id, emailHmac, now - HOURLY_WINDOW_MS)
-      .first<{ total: number }>()
-    if ((inboxRow?.total ?? 0) >= MAX_REQUESTS_PER_HOUR) {
+      .bind(emailHmac, now - HOURLY_WINDOW_MS)
+      .first<{ n: number }>()
+    if ((inboxRow?.n ?? 0) >= MAX_REQUESTS_PER_HOUR) {
       throw new Problem(429, 'Too many verification requests for this email. Please try again in an hour')
     }
 
@@ -187,20 +187,21 @@ export function createCollegeRoutes(mailer?: Mailer) {
     const expiresAt = now + VERIFICATION_TTL_MS
     const codeHash = await hmacSha256(secret, `code:${code}:${college.id}:${user.id}:${expiresAt}`)
 
-    await c.env.DB.prepare(
-      `INSERT INTO college_verifications (user_id, college_id, code_hash, email_hmac, expires_at, attempts, last_sent_at, hour_window_start, hour_count)
-       VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7, ?8)
-       ON CONFLICT (user_id, college_id) DO UPDATE SET
-         code_hash = ?3,
-         email_hmac = ?4,
-         expires_at = ?5,
-         attempts = 0,
-         last_sent_at = ?6,
-         hour_window_start = ?7,
-         hour_count = ?8`,
-    )
-      .bind(user.id, college.id, codeHash, emailHmac, expiresAt, now, hourWindowStart, hourCount)
-      .run()
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO college_verifications (user_id, college_id, code_hash, email_hmac, expires_at, attempts, last_sent_at, hour_window_start, hour_count)
+         VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7, ?8)
+         ON CONFLICT (user_id, college_id) DO UPDATE SET
+           code_hash = ?3,
+           email_hmac = ?4,
+           expires_at = ?5,
+           attempts = 0,
+           last_sent_at = ?6,
+           hour_window_start = ?7,
+           hour_count = ?8`,
+      ).bind(user.id, college.id, codeHash, emailHmac, expiresAt, now, hourWindowStart, hourCount),
+      c.env.DB.prepare('INSERT INTO college_email_sends (email_hmac, sent_at) VALUES (?, ?)').bind(emailHmac, now),
+    ])
 
     // Send code and discard raw email immediately.
     await activeMailer(deliveryEmail, code, college.name)

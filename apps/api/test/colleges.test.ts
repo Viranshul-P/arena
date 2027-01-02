@@ -175,17 +175,24 @@ test('one email per account (including +subaddress), leaving preserves rate limi
   spy.mockRestore()
 })
 
-test('prevents flooding one inbox across multiple accounts', async () => {
+test('prevents flooding one inbox across multiple accounts even if accounts switch addresses', async () => {
   const spy = vi.spyOn(console, 'info').mockImplementation(() => {})
   const u1 = await signIn('flood-1')
   const u2 = await signIn('flood-2')
   const u3 = await signIn('flood-3')
   const u4 = await signIn('flood-4')
 
-  expect((await u1('/colleges/mit/verify/start', { email: 'target@mit.edu' })).status).toBe(200)
-  expect((await u2('/colleges/mit/verify/start', { email: 'target@mit.edu' })).status).toBe(200)
-  expect((await u3('/colleges/mit/verify/start', { email: 'target@mit.edu' })).status).toBe(200)
-  expect((await u4('/colleges/mit/verify/start', { email: 'target@mit.edu' })).status).toBe(429)
+  expect((await u1('/colleges/mit/verify/start', { email: 'victim@mit.edu' })).status).toBe(200)
+  expect((await u2('/colleges/mit/verify/start', { email: 'victim@mit.edu' })).status).toBe(200)
+  expect((await u3('/colleges/mit/verify/start', { email: 'victim@mit.edu' })).status).toBe(200)
+
+  // Accounts switch to another address after cooldown; victim@mit.edu send history must still remain
+  await env.DB.prepare('UPDATE college_verifications SET last_sent_at = ?').bind(Date.now() - 120_000).run()
+  expect((await u1('/colleges/mit/verify/start', { email: 'other1@mit.edu' })).status).toBe(200)
+  expect((await u2('/colleges/mit/verify/start', { email: 'other2@mit.edu' })).status).toBe(200)
+  expect((await u3('/colleges/mit/verify/start', { email: 'other3@mit.edu' })).status).toBe(200)
+
+  expect((await u4('/colleges/mit/verify/start', { email: 'victim@mit.edu' })).status).toBe(429)
   spy.mockRestore()
 })
 
