@@ -32,6 +32,14 @@ The same work can be split so that the part running strangers' code holds no tok
 
 `upload` replays every match through the game's rules and checks the seed, players and hashes, so results that break the rules are refused. It cannot tell whether a bot really chose those moves. If someone took over the machine running `play`, they could submit legal but invented matches.
 
+To look for copied bots, run `plan` and then:
+
+```
+pnpm --filter @arena/runner ladder copies
+```
+
+It reads `round.json` and lists the pairs of bots that look alike, with the matching lines. It runs no bot and changes nothing. Code from the starter, the house bots and [the first bot guide](first-bot.md) does not count. Alike is not proof, so a person decides. The report shows players' code: never publish it.
+
 [`ladder.yml`](../.github/workflows/ladder.yml) does the three steps on GitHub Actions. It is off by default, has never been run, and refuses to work in a public repository: anyone signed in to GitHub can download a public repository's artifacts, and these hold players' code. Read the terms above first.
 
 ## Going live
