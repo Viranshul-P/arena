@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { hashBot } from '@arena/engine'
 import { describeDeath, houseBots, snakeRoyale, type HouseBotId } from '@arena/snake-royale'
 import starter from '@arena/snake-royale/bots/starter.js?raw'
-import type { BotSource } from '@arena/sandbox'
+import { LIMITS, type BotSource } from '@arena/sandbox'
 import { api, messageOf, useMe } from './api.ts'
 import { houseBot, randomSeed, runMatch, type Match } from './arena.ts'
 import { makeChallenge, readChallenge } from './challenge.ts'
@@ -195,6 +195,9 @@ export function Play() {
 
   const myDeath = match?.states.at(-1)!.snakes[0]!.death
   const mine = match?.strikes.filter((s) => s.player === 0) ?? []
+  const turns = match?.ticks.filter((t) => t.player === 0) ?? []
+  const peak = turns.reduce((max, t) => Math.max(max, t.used), 0)
+  const nearLimit = peak > LIMITS.turnTicks * 0.7
   const logs = match?.logs.filter((l) => l.player === 0) ?? []
 
   return (
@@ -247,6 +250,14 @@ export function Play() {
         </p>
         {match && <Player key={match.replay.hashes.at(-1)! + match.replay.seed + match.replay.bots[0]!.hash} {...match} onEnd={onEnd} />}
 
+        {turns.length > 0 && (
+          <p className={nearLimit ? 'strike' : 'cause'}>
+            {peak === 0
+              ? 'Your bot used less than one tick per turn (about 10,000 steps).'
+              : `Peak thinking time: ${Math.ceil((peak / LIMITS.turnTicks) * 100)}% of the turn limit.`}
+            {nearLimit && ' Close to the limit. Try reducing the work in act().'}
+          </p>
+        )}
         {(mine.length > 0 || logs.length > 0) && (
           <div className="messages">
             <h2>From your bot</h2>

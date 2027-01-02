@@ -46,7 +46,8 @@ export async function handleMatch(
         hash: hashes[i]!,
         act(observation) {
           beat(i)
-          return sandbox.act(observation)
+          const reply = sandbox.act(observation)
+          return { ...reply, ticks: sandbox.lastTurnTicks }
         },
       })),
     )

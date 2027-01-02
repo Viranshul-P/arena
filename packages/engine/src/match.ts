@@ -6,7 +6,7 @@ export const MAX_STRIKES = 3
 export const MAX_TURNS = 5000
 export const MAX_SETUP = 100
 
-export type BotReply = { action: unknown; logs?: string[] } | { error: string; logs?: string[] }
+export type BotReply = ({ action: unknown } | { error: string }) & { logs?: string[]; ticks?: number }
 
 export interface Bot {
   name: string
@@ -40,6 +40,7 @@ export interface Strike {
 export interface MatchReport<Action = unknown> {
   replay: Replay<Action>
   strikes: Strike[]
+  ticks: { turn: number; player: number; used: number }[]
   logs: { turn: number; player: number; text: string }[]
 }
 
@@ -52,6 +53,7 @@ export function runMatch<S, A, O>(game: Game<S, A, O>, seed: number, bots: Bot[]
   const hashes = [hashState(state)]
   const strikes: Strike[] = []
   const logs: MatchReport['logs'] = []
+  const ticks: MatchReport['ticks'] = []
   const strikeCount = bots.map(() => 0)
 
   while (!result) {
@@ -62,6 +64,7 @@ export function runMatch<S, A, O>(game: Game<S, A, O>, seed: number, bots: Bot[]
       const observation = game.observe(current, player)
       if (observation === null) return null
       const reply = bot.act(JSON.stringify(observation))
+      if (reply.ticks !== undefined) ticks.push({ turn, player, used: reply.ticks })
       for (const text of reply.logs ?? []) logs.push({ turn, player, text })
       const action = 'action' in reply ? game.validate(current, player, reply.action) : null
       if (action !== null) return action
@@ -88,7 +91,7 @@ export function runMatch<S, A, O>(game: Game<S, A, O>, seed: number, bots: Bot[]
     hashes,
     result,
   }
-  return { replay, strikes, logs }
+  return { replay, strikes, logs, ticks }
 }
 
 function show(value: unknown): string {

@@ -30,6 +30,7 @@ export class SandboxCrash extends Error {}
 
 export interface SandboxedBot {
   act(observation: string): BotReply
+  readonly lastTurnTicks: number
   dispose(): void
 }
 
@@ -55,6 +56,7 @@ export function createBot(quickjs: QuickJSWASMModule, code: string, seed: number
   // The built-in Date reads the machine's clock and timezone, so it is left out. The harness adds a fixed one.
   const vm = runtime.newContext({ intrinsics: { ...DefaultIntrinsics, Date: false } })
 
+  let lastTurnTicks = 0
   let crashed = false
   /** Runs one entry into the VM under a tick budget. */
   function enter<T>(ticks: number, run: () => T): T {
@@ -108,10 +110,13 @@ export function createBot(quickjs: QuickJSWASMModule, code: string, seed: number
   })
 
   return {
+    get lastTurnTicks() { return lastTurnTicks },
     act(observation) {
       if (setupError !== null) return { error: setupError }
       return enter(LIMITS.turnTicks, (): BotReply => {
         const result = vm.newString(observation).consume((input) => vm.callFunction(turn, vm.undefined, input))
+        // Read the counter before explain resets the VM budget.
+        lastTurnTicks = LIMITS.turnTicks - Math.max(0, ticksLeft)
         if (result.error) return { error: result.error.consume(explain) }
         const reply = result.value.consume(readString)
         if (reply === null) return { error: 'act() returned something far too large' }
@@ -129,5 +134,5 @@ export function createBot(quickjs: QuickJSWASMModule, code: string, seed: number
 }
 
 function brokenBot(error: string): SandboxedBot {
-  return { act: () => ({ error }), dispose() {} }
+  return { lastTurnTicks: 0, act: () => ({ error }), dispose() {} }
 }
