@@ -56,6 +56,7 @@ It adds eight bots marked "sample data", plays a ranked round and prints the tab
 | Folder | What is in it |
 | --- | --- |
 | `games/snake-royale` | Rules, maps, renderer and house bots. Maps are drawn as text in `src/maps.ts` |
+| `games/territory` | Rules and house bots. Only playable in the terminal for now |
 | `packages/games` | The list of games, and the tests every game must pass |
 | `packages/engine` | The turn loop, seeded dice, state hashes and replays. Knows nothing about snakes |
 | `packages/sandbox` | Runs bots nobody trusts inside QuickJS, with tick, memory and stack limits |

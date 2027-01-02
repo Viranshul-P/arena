@@ -1,0 +1,8 @@
+{
+  "name": "@arena/territory",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./bots/*": "./bots/*" },
+  "dependencies": { "@arena/engine": "workspace:*" }
+}
