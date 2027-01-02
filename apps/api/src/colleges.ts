@@ -94,6 +94,13 @@ async function findCollege(env: Env, code: string) {
 export function createCollegeRoutes(mailer?: Mailer) {
   const app = new Hono<App>()
 
+  app.get('/colleges/list', async (c) => {
+    const { results } = await c.env.DB.prepare(
+      "SELECT code, name FROM leagues WHERE kind = 'college' ORDER BY name",
+    ).all<{ code: string; name: string }>()
+    return c.json(results)
+  })
+
   app.get('/colleges', async (c) => {
     const user = await currentUser(c)
     const season = await latestSeason(c.env)
@@ -165,6 +172,17 @@ export function createCollegeRoutes(mailer?: Mailer) {
     const deliveryEmail = email.trim().toLowerCase()
     const normalizedEmail = normalizeCollegeEmail(deliveryEmail)
     const emailHmac = await hmacSha256(secret, `email:${college.id}:${normalizedEmail}`)
+
+    const inboxRow = await c.env.DB.prepare(
+      `SELECT COALESCE(SUM(CASE WHEN hour_window_start >= ?3 THEN hour_count ELSE 0 END), 0) AS total
+       FROM college_verifications WHERE college_id = ?1 AND email_hmac = ?2`,
+    )
+      .bind(college.id, emailHmac, now - HOURLY_WINDOW_MS)
+      .first<{ total: number }>()
+    if ((inboxRow?.total ?? 0) >= MAX_REQUESTS_PER_HOUR) {
+      throw new Problem(429, 'Too many verification requests for this email. Please try again in an hour')
+    }
+
     const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0]! % 900000))
     const expiresAt = now + VERIFICATION_TTL_MS
     const codeHash = await hmacSha256(secret, `code:${code}:${college.id}:${user.id}:${expiresAt}`)
@@ -255,7 +273,7 @@ export function createCollegeRoutes(mailer?: Mailer) {
          ON CONFLICT (league_id, user_id) DO UPDATE SET email_hmac = ?3`,
       ).bind(college.id, user.id, row.email_hmac),
       c.env.DB.prepare(
-        "UPDATE college_verifications SET code_hash = '', expires_at = 0 WHERE user_id = ? AND college_id = ?",
+        "UPDATE college_verifications SET code_hash = '', email_hmac = '', expires_at = 0 WHERE user_id = ? AND college_id = ?",
       ).bind(user.id, college.id),
     ])
 
@@ -268,7 +286,7 @@ export function createCollegeRoutes(mailer?: Mailer) {
     await c.env.DB.batch([
       c.env.DB.prepare('DELETE FROM league_members WHERE league_id = ? AND user_id = ?').bind(college.id, user.id),
       c.env.DB.prepare(
-        "UPDATE college_verifications SET code_hash = '', expires_at = 0 WHERE user_id = ? AND college_id = ?",
+        "UPDATE college_verifications SET code_hash = '', email_hmac = '', expires_at = 0 WHERE user_id = ? AND college_id = ?",
       ).bind(user.id, college.id),
     ])
     return c.json({ ok: true })

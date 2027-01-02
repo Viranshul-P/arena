@@ -142,6 +142,10 @@ test('one email per account (including +subaddress), leaving preserves rate limi
     .bind(carolId)
     .first<{ n: number }>()
   expect(leftCount?.n).toBe(0)
+  const carolVerif = await env.DB.prepare('SELECT email_hmac FROM college_verifications WHERE user_id = ?')
+    .bind(carolId)
+    .first<{ email_hmac: string }>()
+  expect(carolVerif?.email_hmac).toBe('')
   const carolCooldown = await carol('/colleges/iitb/verify/start', { email: 'shared@iitb.ac.in' })
   expect(carolCooldown.status).toBe(429)
 
@@ -150,6 +154,10 @@ test('one email per account (including +subaddress), leaving preserves rate limi
   await env.DB.prepare('DELETE FROM college_verifications WHERE user_id = ?').bind(daveId).run()
   expect((await dave('/colleges/iitb/verify/start', { email: 'shared@iitb.ac.in' })).status).toBe(200)
   expect((await dave('/colleges/iitb/verify/confirm', { code: capturedCode })).status).toBe(200)
+  const daveVerifAfterConfirm = await env.DB.prepare('SELECT email_hmac FROM college_verifications WHERE user_id = ?')
+    .bind(daveId)
+    .first<{ email_hmac: string }>()
+  expect(daveVerifAfterConfirm?.email_hmac).toBe('')
 
   // Account deletion removes both pending verifications and membership email_hmac
   expect((await dave('/colleges/stanford/verify/start', { email: 'dave@stanford.edu' })).status).toBe(200)
@@ -164,6 +172,20 @@ test('one email per account (including +subaddress), leaving preserves rate limi
   expect(pendingAfterDelete?.n).toBe(0)
   expect(memberAfterDelete?.n).toBe(0)
 
+  spy.mockRestore()
+})
+
+test('prevents flooding one inbox across multiple accounts', async () => {
+  const spy = vi.spyOn(console, 'info').mockImplementation(() => {})
+  const u1 = await signIn('flood-1')
+  const u2 = await signIn('flood-2')
+  const u3 = await signIn('flood-3')
+  const u4 = await signIn('flood-4')
+
+  expect((await u1('/colleges/mit/verify/start', { email: 'target@mit.edu' })).status).toBe(200)
+  expect((await u2('/colleges/mit/verify/start', { email: 'target@mit.edu' })).status).toBe(200)
+  expect((await u3('/colleges/mit/verify/start', { email: 'target@mit.edu' })).status).toBe(200)
+  expect((await u4('/colleges/mit/verify/start', { email: 'target@mit.edu' })).status).toBe(429)
   spy.mockRestore()
 })
 

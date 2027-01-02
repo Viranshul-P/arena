@@ -81,6 +81,7 @@ function LastRound() {
 function CollegeLeagues() {
   const { me } = useMe()
   const { data, error, reload } = useApi<CollegeRow[]>('/colleges')
+  const { data: allColleges } = useApi<{ code: string; name: string }[]>('/colleges/list')
   const [collegeCode, setCollegeCode] = useState('')
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
@@ -163,16 +164,22 @@ function CollegeLeagues() {
         <form onSubmit={step === 'email' ? sendCode : confirmCode}>
           <h3>Join a college league</h3>
           <label>
-            College code{' '}
-            <input
+            College{' '}
+            <select
               value={collegeCode}
               onChange={(e) => {
                 setCollegeCode(e.target.value)
                 setStep('email')
               }}
-              placeholder="e.g. mit"
               required
-            />
+            >
+              <option value="">Select a college</option>
+              {allColleges?.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.name} ({c.code})
+                </option>
+              ))}
+            </select>
           </label>{' '}
           {step === 'email' ? (
             <>
