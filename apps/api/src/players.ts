@@ -192,7 +192,7 @@ players.post('/leagues', async (c) => {
       `INSERT INTO leagues (code, name, owner_id, created_at) SELECT ?1, ?2, ?3, ?4
        WHERE (SELECT COUNT(*) FROM leagues WHERE owner_id = ?3) < ${LEAGUES_EACH}`,
     ).bind(code, name.trim(), user.id, Date.now()),
-    c.env.DB.prepare('INSERT INTO league_members SELECT id, owner_id FROM leagues WHERE code = ?').bind(code),
+    c.env.DB.prepare('INSERT INTO league_members (league_id, user_id) SELECT id, owner_id FROM leagues WHERE code = ?').bind(code),
   ])
   if (made!.meta.changes === 0) throw new Problem(429, `You can start at most ${LEAGUES_EACH} leagues`)
   return c.json({ code })
@@ -236,7 +236,7 @@ players.post('/leagues/:code/join', async (c) => {
     throw new Problem(403, 'College leagues require academic email verification')
   }
   const members = 'SELECT COUNT(*) FROM league_members WHERE league_id = ?1'
-  await c.env.DB.prepare(`INSERT OR IGNORE INTO league_members SELECT ?1, ?2 WHERE (${members}) < ${LEAGUE_SIZE}`)
+  await c.env.DB.prepare(`INSERT OR IGNORE INTO league_members (league_id, user_id) SELECT ?1, ?2 WHERE (${members}) < ${LEAGUE_SIZE}`)
     .bind(league.id, user.id)
     .run()
   const joined = await c.env.DB.prepare('SELECT 1 FROM league_members WHERE league_id = ? AND user_id = ?')

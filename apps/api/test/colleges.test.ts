@@ -1,9 +1,15 @@
 import { afterAll, expect, test, vi } from 'vitest'
-import { MAX_WRONG_ATTEMPTS, hmacSha256, isCollegeEmail, scoreColleges } from '../src/colleges.ts'
+import { MAX_WRONG_ATTEMPTS, hmacSha256, isCollegeEmail, normalizeCollegeEmail, scoreColleges } from '../src/colleges.ts'
 import type { Me } from '../src/types.ts'
 import { env, get, platform, signIn } from './helpers.ts'
 
 afterAll(() => platform.close())
+
+test('normalizeCollegeEmail strips plus subaddresses and lowercases', () => {
+  expect(normalizeCollegeEmail('Y+2@MIT.EDU')).toBe('y@mit.edu')
+  expect(normalizeCollegeEmail('alice+tag+more@iitb.ac.in')).toBe('alice@iitb.ac.in')
+  expect(normalizeCollegeEmail('bob@mit.edu')).toBe('bob@mit.edu')
+})
 
 test('isCollegeEmail strictly matches the college email_domain', () => {
   expect(isCollegeEmail('student@mit.edu', 'mit.edu')).toBe(true)
@@ -43,7 +49,7 @@ test('scoreColleges averages top 5 active players with minimum 3 active players'
 })
 
 test('refuses joining college without proof and refuses non-college domain', async () => {
-  const alice = await signIn('alice_c1')
+  const alice = await signIn('alice-c1')
   const directJoin = await alice('/leagues/mit/join', {})
   expect(directJoin.status).toBe(403)
 
@@ -54,8 +60,8 @@ test('refuses joining college without proof and refuses non-college domain', asy
   expect(wrongCollege.status).toBe(400)
 })
 
-test('enforces 5 wrong attempts max, expired code, and rate limits', async () => {
-  const bob = await signIn('bob_c2')
+test('enforces 5 wrong attempts max, expired code, and rate limits without resetting counters', async () => {
+  const bob = await signIn('bob-c2')
   const spy = vi.spyOn(console, 'info').mockImplementation(() => {})
 
   const start = await bob('/colleges/mit/verify/start', { email: 'bob@mit.edu' })
@@ -70,11 +76,13 @@ test('enforces 5 wrong attempts max, expired code, and rate limits', async () =>
     const res = await bob('/colleges/mit/verify/confirm', { code: '000000' })
     expect(res.status).toBe(403)
   }
-  // Row should be deleted after 5th wrong attempt
+  // Code should be invalidated after 5th wrong attempt, while row & rate limits remain
   const afterLockout = await bob('/colleges/mit/verify/confirm', { code: '000000' })
   expect(afterLockout.status).toBe(400)
+  const cooldownStillActive = await bob('/colleges/mit/verify/start', { email: 'bob@mit.edu' })
+  expect(cooldownStillActive.status).toBe(429)
 
-  // Expired code is rejected and deleted
+  // Expired code is rejected and invalidated while preserving rate-limit counters
   const bobId = (await get<Me>(bob('/me'))).user!.id
   const mit = await env.DB.prepare("SELECT id FROM leagues WHERE code = 'mit'").first<{ id: number }>()
   const expiredAt = Date.now() - 1000
@@ -82,35 +90,37 @@ test('enforces 5 wrong attempts max, expired code, and rate limits', async () =>
   const codeHash = await hmacSha256(secret, `code:123456:${mit!.id}:${bobId}:${expiredAt}`)
   const emailHmac = await hmacSha256(secret, `email:${mit!.id}:bob@mit.edu`)
   await env.DB.prepare(
-    `INSERT INTO college_verifications (user_id, college_id, code_hash, email_hmac, expires_at, attempts, last_sent_at, hour_window_start, hour_count)
-     VALUES (?, ?, ?, ?, ?, 0, ?, ?, 1)`,
+    `UPDATE college_verifications
+     SET code_hash = ?, email_hmac = ?, expires_at = ?, attempts = 0, last_sent_at = ?, hour_window_start = ?, hour_count = 2
+     WHERE user_id = ? AND college_id = ?`,
   )
-    .bind(bobId, mit!.id, codeHash, emailHmac, expiredAt, Date.now() - 120_000, Date.now() - 120_000)
+    .bind(codeHash, emailHmac, expiredAt, Date.now() - 120_000, Date.now() - 120_000, bobId, mit!.id)
     .run()
 
   const expiredRes = await bob('/colleges/mit/verify/confirm', { code: '123456' })
   expect(expiredRes.status).toBe(400)
-  const remaining = await env.DB.prepare('SELECT COUNT(*) AS n FROM college_verifications WHERE user_id = ?')
-    .bind(bobId)
-    .first<{ n: number }>()
-  expect(remaining?.n).toBe(0)
-
-  // 3 requests per hour rate limit
-  await env.DB.prepare(
-    `INSERT INTO college_verifications (user_id, college_id, code_hash, email_hmac, expires_at, attempts, last_sent_at, hour_window_start, hour_count)
-     VALUES (?, ?, 'h', 'e', ?, 0, ?, ?, 3)`,
+  const rowAfterExpiry = await env.DB.prepare(
+    'SELECT code_hash, hour_count FROM college_verifications WHERE user_id = ? AND college_id = ?',
   )
-    .bind(bobId, mit!.id, Date.now() + 60_000, Date.now() - 120_000, Date.now() - 120_000)
+    .bind(bobId, mit!.id)
+    .first<{ code_hash: string; hour_count: number }>()
+  expect(rowAfterExpiry?.code_hash).toBe('')
+  expect(rowAfterExpiry?.hour_count).toBe(2)
+
+  // 3rd request in the hour succeeds, 4th request is refused with 429
+  expect((await bob('/colleges/mit/verify/start', { email: 'bob@mit.edu' })).status).toBe(200)
+  await env.DB.prepare('UPDATE college_verifications SET last_sent_at = ? WHERE user_id = ? AND college_id = ?')
+    .bind(Date.now() - 120_000, bobId, mit!.id)
     .run()
-  const hourlyLimit = await bob('/colleges/mit/verify/start', { email: 'bob@mit.edu' })
-  expect(hourlyLimit.status).toBe(429)
+  const fourthInHour = await bob('/colleges/mit/verify/start', { email: 'bob@mit.edu' })
+  expect(fourthInHour.status).toBe(429)
 
   spy.mockRestore()
 })
 
-test('one email per account, leaving clears email_hmac, and account deletion cleans up both tables', async () => {
-  const carol = await signIn('carol_c3')
-  const dave = await signIn('dave_c4')
+test('one email per account (including +subaddress), leaving preserves rate limits, and account deletion cleans up', async () => {
+  const carol = await signIn('carol-c3')
+  const dave = await signIn('dave-c4')
   let capturedCode = ''
   const spy = vi.spyOn(console, 'info').mockImplementation((msg: unknown) => {
     const match = String(msg).match(/(\d{6})$/)
@@ -120,30 +130,30 @@ test('one email per account, leaving clears email_hmac, and account deletion cle
   expect((await carol('/colleges/iitb/verify/start', { email: 'shared@iitb.ac.in' })).status).toBe(200)
   expect((await carol('/colleges/iitb/verify/confirm', { code: capturedCode })).status).toBe(200)
 
-  // Second account cannot verify with the same email
-  expect((await dave('/colleges/iitb/verify/start', { email: 'shared@iitb.ac.in' })).status).toBe(200)
+  // Second account cannot verify with the same email using a +tag alias
+  expect((await dave('/colleges/iitb/verify/start', { email: 'shared+2@iitb.ac.in' })).status).toBe(200)
   const dup = await dave('/colleges/iitb/verify/confirm', { code: capturedCode })
   expect(dup.status).toBe(409)
 
-  // Carol leaves: membership and email_hmac are removed
+  // Carol leaves: membership and email_hmac are removed, verification row stays for rate limits
   expect((await carol('/colleges/iitb/leave', {})).status).toBe(200)
   const carolId = (await get<Me>(carol('/me'))).user!.id
   const leftCount = await env.DB.prepare('SELECT COUNT(*) AS n FROM league_members WHERE user_id = ?')
     .bind(carolId)
     .first<{ n: number }>()
   expect(leftCount?.n).toBe(0)
+  const carolCooldown = await carol('/colleges/iitb/verify/start', { email: 'shared@iitb.ac.in' })
+  expect(carolCooldown.status).toBe(429)
 
   // Now Dave can verify with that email
-  await env.DB.prepare('DELETE FROM college_verifications WHERE user_id = ?')
-    .bind((await get<Me>(dave('/me'))).user!.id)
-    .run()
+  const daveId = (await get<Me>(dave('/me'))).user!.id
+  await env.DB.prepare('DELETE FROM college_verifications WHERE user_id = ?').bind(daveId).run()
   expect((await dave('/colleges/iitb/verify/start', { email: 'shared@iitb.ac.in' })).status).toBe(200)
   expect((await dave('/colleges/iitb/verify/confirm', { code: capturedCode })).status).toBe(200)
 
   // Account deletion removes both pending verifications and membership email_hmac
   expect((await dave('/colleges/stanford/verify/start', { email: 'dave@stanford.edu' })).status).toBe(200)
-  const daveId = (await get<Me>(dave('/me'))).user!.id
-  expect((await dave('/me/delete', { name: 'dave_c4' })).status).toBe(200)
+  expect((await dave('/me/delete', { name: 'dave-c4' })).status).toBe(200)
 
   const pendingAfterDelete = await env.DB.prepare('SELECT COUNT(*) AS n FROM college_verifications WHERE user_id = ?')
     .bind(daveId)
@@ -158,7 +168,7 @@ test('one email per account, leaving clears email_hmac, and account deletion cle
 })
 
 test('fails cleanly in production when no mailer is configured', async () => {
-  const eve = await signIn('eve_c5')
+  const eve = await signIn('eve-c5')
   const prevDev = env.DEV_LOGIN
   env.DEV_LOGIN = 'false'
   try {

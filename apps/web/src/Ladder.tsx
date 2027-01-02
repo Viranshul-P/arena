@@ -79,8 +79,52 @@ function LastRound() {
 }
 
 function CollegeLeagues() {
+  const { me } = useMe()
   const { data, error, reload } = useApi<CollegeRow[]>('/colleges')
+  const [collegeCode, setCollegeCode] = useState('')
+  const [email, setEmail] = useState('')
+  const [code, setCode] = useState('')
+  const [step, setStep] = useState<'email' | 'code'>('email')
   const [note, setNote] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const sendCode = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const target = collegeCode.trim().toLowerCase()
+    if (!target || !email.trim()) return
+    setBusy(true)
+    setNote(null)
+    try {
+      await api(`/colleges/${encodeURIComponent(target)}/verify/start`, { email: email.trim() })
+      setStep('code')
+      setNote('Verification code sent. Enter the 6-digit code from your college email.')
+    } catch (err) {
+      setNote(messageOf(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const confirmCode = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const target = collegeCode.trim().toLowerCase()
+    if (!target || !code.trim()) return
+    setBusy(true)
+    setNote(null)
+    try {
+      await api(`/colleges/${encodeURIComponent(target)}/verify/confirm`, { code: code.trim() })
+      setCode('')
+      setEmail('')
+      setStep('email')
+      setNote(`Verified and joined ${target}.`)
+      reload()
+    } catch (err) {
+      setNote(messageOf(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <section>
       <h2>College leagues</h2>
@@ -114,6 +158,52 @@ function CollegeLeagues() {
             </li>
           ))}
         </ol>
+      )}
+      {me?.user && (
+        <form onSubmit={step === 'email' ? sendCode : confirmCode}>
+          <h3>Join a college league</h3>
+          <label>
+            College code{' '}
+            <input
+              value={collegeCode}
+              onChange={(e) => {
+                setCollegeCode(e.target.value)
+                setStep('email')
+              }}
+              placeholder="e.g. mit"
+              required
+            />
+          </label>{' '}
+          {step === 'email' ? (
+            <>
+              <label>
+                College email{' '}
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@college.edu"
+                  required
+                />
+              </label>{' '}
+              <button type="submit" disabled={busy}>Send code</button>
+            </>
+          ) : (
+            <>
+              <label>
+                6-digit code{' '}
+                <input
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  placeholder="123456"
+                  required
+                />
+              </label>{' '}
+              <button type="submit" disabled={busy}>Verify &amp; join</button>{' '}
+              <button type="button" className="plain" onClick={() => setStep('email')}>Change email</button>
+            </>
+          )}
+        </form>
       )}
       {note && <p role="status">{note}</p>}
     </section>

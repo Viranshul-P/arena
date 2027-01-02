@@ -28,6 +28,18 @@ export function isCollegeEmail(email: string, collegeDomain: string): boolean {
   return domain === target || domain.endsWith(`.${target}`)
 }
 
+/** Normalizes a college email for deduplication HMAC by stripping any +tag subaddress. */
+export function normalizeCollegeEmail(email: string): string {
+  const trimmed = email.trim().toLowerCase()
+  const at = trimmed.lastIndexOf('@')
+  if (at <= 0 || at === trimmed.length - 1) return trimmed
+  const local = trimmed.slice(0, at)
+  const domain = trimmed.slice(at + 1)
+  const plus = local.indexOf('+')
+  const baseLocal = plus >= 0 ? local.slice(0, plus) : local
+  return `${baseLocal}@${domain}`
+}
+
 /** Computes keyed HMAC-SHA256 hex digest using a server secret. */
 export async function hmacSha256(secret: string, message: string): Promise<string> {
   const enc = new TextEncoder()
@@ -150,7 +162,8 @@ export function createCollegeRoutes(mailer?: Mailer) {
       }
     }
 
-    const normalizedEmail = email.trim().toLowerCase()
+    const deliveryEmail = email.trim().toLowerCase()
+    const normalizedEmail = normalizeCollegeEmail(deliveryEmail)
     const emailHmac = await hmacSha256(secret, `email:${college.id}:${normalizedEmail}`)
     const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0]! % 900000))
     const expiresAt = now + VERIFICATION_TTL_MS
@@ -172,7 +185,7 @@ export function createCollegeRoutes(mailer?: Mailer) {
       .run()
 
     // Send code and discard raw email immediately.
-    await activeMailer(normalizedEmail, code, college.name)
+    await activeMailer(deliveryEmail, code, college.name)
     return c.json({ ok: true, expiresAt })
   })
 
@@ -191,12 +204,14 @@ export function createCollegeRoutes(mailer?: Mailer) {
       .bind(user.id, college.id)
       .first<{ code_hash: string; email_hmac: string; expires_at: number; attempts: number }>()
 
-    if (!row) {
+    if (!row || row.code_hash === '' || row.expires_at === 0) {
       throw new Problem(400, 'No pending verification found. Request a new code')
     }
 
     if (Date.now() > row.expires_at) {
-      await c.env.DB.prepare('DELETE FROM college_verifications WHERE user_id = ? AND college_id = ?')
+      await c.env.DB.prepare(
+        "UPDATE college_verifications SET code_hash = '', expires_at = 0 WHERE user_id = ? AND college_id = ?",
+      )
         .bind(user.id, college.id)
         .run()
       throw new Problem(400, 'Verification code has expired. Request a new code')
@@ -206,8 +221,10 @@ export function createCollegeRoutes(mailer?: Mailer) {
     if (expectedHash !== row.code_hash) {
       const nextAttempts = row.attempts + 1
       if (nextAttempts >= MAX_WRONG_ATTEMPTS) {
-        await c.env.DB.prepare('DELETE FROM college_verifications WHERE user_id = ? AND college_id = ?')
-          .bind(user.id, college.id)
+        await c.env.DB.prepare(
+          "UPDATE college_verifications SET code_hash = '', expires_at = 0, attempts = ? WHERE user_id = ? AND college_id = ?",
+        )
+          .bind(nextAttempts, user.id, college.id)
           .run()
         throw new Problem(403, 'Too many wrong attempts. Request a new verification code')
       }
@@ -224,7 +241,9 @@ export function createCollegeRoutes(mailer?: Mailer) {
       .first<{ user_id: number }>()
 
     if (existingOwner && existingOwner.user_id !== user.id) {
-      await c.env.DB.prepare('DELETE FROM college_verifications WHERE user_id = ? AND college_id = ?')
+      await c.env.DB.prepare(
+        "UPDATE college_verifications SET code_hash = '', expires_at = 0 WHERE user_id = ? AND college_id = ?",
+      )
         .bind(user.id, college.id)
         .run()
       throw new Problem(409, 'This email is already verified with another account')
@@ -235,7 +254,9 @@ export function createCollegeRoutes(mailer?: Mailer) {
         `INSERT INTO league_members (league_id, user_id, email_hmac) VALUES (?1, ?2, ?3)
          ON CONFLICT (league_id, user_id) DO UPDATE SET email_hmac = ?3`,
       ).bind(college.id, user.id, row.email_hmac),
-      c.env.DB.prepare('DELETE FROM college_verifications WHERE user_id = ? AND college_id = ?').bind(user.id, college.id),
+      c.env.DB.prepare(
+        "UPDATE college_verifications SET code_hash = '', expires_at = 0 WHERE user_id = ? AND college_id = ?",
+      ).bind(user.id, college.id),
     ])
 
     return c.json({ ok: true })
@@ -246,7 +267,9 @@ export function createCollegeRoutes(mailer?: Mailer) {
     const college = await findCollege(c.env, c.req.param('code'))
     await c.env.DB.batch([
       c.env.DB.prepare('DELETE FROM league_members WHERE league_id = ? AND user_id = ?').bind(college.id, user.id),
-      c.env.DB.prepare('DELETE FROM college_verifications WHERE user_id = ? AND college_id = ?').bind(user.id, college.id),
+      c.env.DB.prepare(
+        "UPDATE college_verifications SET code_hash = '', expires_at = 0 WHERE user_id = ? AND college_id = ?",
+      ).bind(user.id, college.id),
     ])
     return c.json({ ok: true })
   })
