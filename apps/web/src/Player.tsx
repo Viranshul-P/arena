@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { describeDeath, type State } from '@arena/snake-royale'
 import { drawMatch, OUTRO, SEATS } from '@arena/snake-royale/renderer'
 
@@ -77,6 +77,19 @@ export function Player({ states, names, bare = false, onEnd }: Props) {
     if (!playing && position.current >= last) seek(0)
     setPlaying(!playing)
   }
+  function onKeyDown(e: KeyboardEvent) {
+    // With a modifier these belong to the browser: Alt+Left goes back a page.
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      // Or the slider, when it has focus, would step a second time.
+      e.preventDefault()
+      setPlaying(false)
+      seek(Math.max(0, Math.min(last, turn + (e.key === 'ArrowLeft' ? -1 : 1))))
+    } else if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) {
+      e.preventDefault()
+      if (!e.repeat) togglePlay()
+    }
+  }
 
   const now = states[turn]!
   const deaths = states[last]!.snakes
@@ -85,7 +98,8 @@ export function Player({ states, names, bare = false, onEnd }: Props) {
   const latest = deaths.filter((d) => d.turn <= turn && d.turn > 0).at(-1)
 
   return (
-    <div className="player">
+    // Focusable, so that a click on the board is enough to use the keys.
+    <div className="player" tabIndex={bare ? undefined : 0} onKeyDown={bare ? undefined : onKeyDown}>
       <canvas ref={canvasRef} className="board" role="img" aria-label={`Snake Royale match between ${names.join(', ')}`} />
       {!bare && (
         <div className="controls">
@@ -120,6 +134,7 @@ export function Player({ states, names, bare = false, onEnd }: Props) {
           </button>
         </div>
       )}
+      {!bare && <p className="keys">Click the board, then: Space plays or pauses, ← and → go one turn.</p>}
       <p className="feed">
         {latest ? describeDeath(latest.id, latest, names) : `Turn ${turn}`}
         {latest && <span>turn {latest.turn}</span>}
