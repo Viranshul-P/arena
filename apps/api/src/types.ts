@@ -1,5 +1,4 @@
 /** Everything the API sends or receives, shared with the site and the runner. */
-import type { HouseBotId } from '@arena/snake-royale'
 
 export type Kind = 'player' | 'house' | 'sample'
 
@@ -97,7 +96,8 @@ export interface CollegeRow {
 export interface SnapshotEntrant {
   id: number
   name: string
-  house: HouseBotId | null
+  /** Which bot in games/<game>/bots this is, for house bots only. */
+  house: string | null
   /** 0 for house bots, whose code is in this repository. */
   version: number
   hash: string
@@ -107,6 +107,7 @@ export interface SnapshotEntrant {
 }
 export interface Round {
   id: number
+  game: string
   key: string
   season: number
   done: boolean
@@ -114,6 +115,8 @@ export interface Round {
 }
 /** Results of a whole round, sent once and applied all together or not at all. */
 export interface RoundResults {
+  /** Must be the round's game. Older runners leave it out, which means Snake Royale. */
+  game?: string
   digest: string
   matches: { id: number; turns: number; void_reason: string | null }[]
   players: { match: number; seat: number; user: number; place: number | null; rivals: number }[]

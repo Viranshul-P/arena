@@ -160,5 +160,4 @@ Tell players apart by more than colour.
 These places still only know Snake Royale. Each has an issue, so check there first:
 
 - `apps/web`: the play page, the replay viewer and the editor's types.
-- `apps/api`: the tables have a `game` column, but the code always uses `GAME` from `src/env.ts`.
-- `packages/runner/src/ladder.ts`: ranked rounds.
+- `packages/runner/src/ladder.ts`: ranked rounds. The API already keeps every game's seasons, rounds and submissions apart.

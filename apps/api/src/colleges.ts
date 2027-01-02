@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { currentUser, devLoginAllowed, requireUser } from './auth.ts'
-import { Problem, type App, type Ctx, type Env } from './env.ts'
+import { gameOf, Problem, type App, type Ctx, type Env } from './env.ts'
 import { latestSeason } from './tables.ts'
 import type { CollegeRow } from './types.ts'
 
@@ -102,8 +102,9 @@ export function createCollegeRoutes(mailer?: Mailer) {
   })
 
   app.get('/colleges', async (c) => {
+    const game = gameOf(c, c.req.query('game'))
     const user = await currentUser(c)
-    const season = await latestSeason(c.env)
+    const season = await latestSeason(c.env, game)
     const { results } = await c.env.DB.prepare(
       `SELECT l.id, l.code, l.name, m.user_id, COALESCE(r.points, 0) AS points, COALESCE(r.played, 0) AS played
        FROM leagues l

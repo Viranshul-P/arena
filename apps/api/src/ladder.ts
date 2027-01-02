@@ -1,6 +1,6 @@
 import { NEW_RATING, reopen } from '@arena/rating'
 import { Hono } from 'hono'
-import { DAY, GAME, Problem, type App, type Env } from './env.ts'
+import { DAY, gameOf, Problem, type App, type Env } from './env.ts'
 import { cleanupDeletedCode } from './players.ts'
 import { latestSeason } from './tables.ts'
 import type { Round, RoundResults, SnapshotEntrant } from './types.ts'
@@ -23,6 +23,7 @@ ladder.use(async (c, next) => {
 
 interface RoundRow {
   id: number
+  game: string
   key: string
   season_id: number
   snapshot: string
@@ -30,6 +31,7 @@ interface RoundRow {
 }
 const show = (r: RoundRow): Round => ({
   id: r.id,
+  game: r.game,
   key: r.key,
   season: r.season_id,
   done: r.digest !== null,
@@ -37,50 +39,51 @@ const show = (r: RoundRow): Round => ({
 })
 
 /**
- * Opens a round, or returns the one that already has this key. If an earlier round never finished,
- * that one is returned instead, because rounds must be applied in order.
+ * Opens a round of one game, or returns the one that already has this key. If an earlier round of that game
+ * never finished, that one is returned instead, because rounds must be applied in order.
  */
 ladder.post('/rounds', async (c) => {
-  const { key } = await c.req.json<{ key?: unknown }>()
+  const { key, game: wanted } = await c.req.json<{ key?: unknown; game?: unknown }>()
   if (typeof key !== 'string' || !/^[\w.-]{1,40}$/.test(key)) throw new Problem(400, 'Bad round key')
+  const game = gameOf(c, wanted)
   const find = () =>
-    c.env.DB.prepare('SELECT * FROM rounds WHERE key = ?1 OR digest IS NULL ORDER BY key = ?1 DESC, id LIMIT 1')
-      .bind(key)
+    c.env.DB.prepare('SELECT * FROM rounds WHERE game = ?1 AND (key = ?2 OR digest IS NULL) ORDER BY key = ?2 DESC, id LIMIT 1')
+      .bind(game, key)
       .first<RoundRow>()
   const existing = await find()
   if (existing) return c.json(show(existing))
 
-  const season = await openSeason(c.env)
-  const entrants = await takeSnapshot(c.env, season)
+  const season = await openSeason(c.env, game)
+  const entrants = await takeSnapshot(c.env, game, season)
   // If two runners race, one insert wins and both read the winner back.
   await c.env.DB.prepare(
-    `INSERT OR IGNORE INTO rounds (key, season_id, snapshot, opened_at) SELECT ?1, ?2, ?3, ?4
-     WHERE NOT EXISTS (SELECT 1 FROM rounds WHERE digest IS NULL)`,
+    `INSERT OR IGNORE INTO rounds (game, key, season_id, snapshot, opened_at) SELECT ?1, ?2, ?3, ?4, ?5
+     WHERE NOT EXISTS (SELECT 1 FROM rounds WHERE game = ?1 AND digest IS NULL)`,
   )
-    .bind(key, season, JSON.stringify(entrants), Date.now())
+    .bind(game, key, season, JSON.stringify(entrants), Date.now())
     .run()
   return c.json(show((await find())!))
 })
 
-async function openSeason(env: Env): Promise<number> {
+async function openSeason(env: Env, game: string): Promise<number> {
   const now = Date.now()
-  const season = await latestSeason(env)
+  const season = await latestSeason(env, game)
   if (season && now < season.ends_at) return season.id
   const made = await env.DB.prepare('INSERT INTO seasons (game, starts_at, ends_at) VALUES (?, ?, ?) RETURNING id')
-    .bind(GAME, now, now + SEASON_DAYS * DAY)
+    .bind(game, now, now + SEASON_DAYS * DAY)
     .first<{ id: number }>()
   return made!.id
 }
 
-async function takeSnapshot(env: Env, season: number): Promise<SnapshotEntrant[]> {
+async function takeSnapshot(env: Env, game: string, season: number): Promise<SnapshotEntrant[]> {
   const { results } = await env.DB.prepare(
     `SELECT u.id, u.name, u.house, COALESCE(v.id, 0) AS version, COALESCE(v.hash, '') AS hash, r.mu, r.sigma, r.version_id AS rated
      FROM users u
      LEFT JOIN versions v ON v.id = (SELECT MAX(id) FROM versions WHERE user_id = u.id AND game = ?1)
      LEFT JOIN ratings r ON r.user_id = u.id AND r.season_id = ?2
-     WHERE u.kind <> 'deleted' AND (v.id IS NOT NULL OR u.house IS NOT NULL) ORDER BY u.id`,
+     WHERE u.kind <> 'deleted' AND (v.id IS NOT NULL OR (u.house IS NOT NULL AND u.game = ?1)) ORDER BY u.id`,
   )
-    .bind(GAME, season)
+    .bind(game, season)
     .all<Omit<SnapshotEntrant, 'placement' | 'mu' | 'sigma'> & { mu: number | null; sigma: number | null; rated: number | null }>()
   return results.map(({ mu, sigma, rated, ...bot }) => {
     const rating = mu === null || sigma === null ? NEW_RATING : { mu, sigma }
@@ -108,10 +111,11 @@ ladder.post('/rounds/:id{[0-9]+}/results', async (c) => {
   const { DB } = c.env
   const id = Number(c.req.param('id'))
   const body = await c.req.json<RoundResults>()
-  const find = () => DB.prepare('SELECT season_id, digest FROM rounds WHERE id = ?').bind(id).first<{ season_id: number; digest: string | null }>()
+  const find = () => DB.prepare('SELECT game, season_id, digest FROM rounds WHERE id = ?').bind(id).first<{ game: string; season_id: number; digest: string | null }>()
   const round = await find()
   if (!round) throw new Problem(404, 'No such round')
   if (typeof body.digest !== 'string' || body.digest === '') throw new Problem(400, 'The results have no digest')
+  if (gameOf(c, body.game) !== round.game) throw new Problem(409, 'These results are for another game. Nothing was changed')
 
   const clean = async () => {
     try {
