@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { describeDeath, type State } from '@arena/snake-royale'
 import { drawMatch, OUTRO, SEATS } from '@arena/snake-royale/renderer'
+import { createSound, readSoundPreference, soundEvents, writeSoundPreference } from './sound'
 
 const TURN_MS = 150
 const SPEEDS = [0.5, 1, 2, 4]
@@ -20,15 +21,39 @@ export function Player({ states, names, bare = false, onEnd }: Props) {
   const position = useRef(0)
   const paint = useRef(() => {})
   const ended = useRef(onEnd)
+  const soundRef = useRef<ReturnType<typeof createSound> | null>(null)
+  const prevTurnRef = useRef(0)
+  const draggingRef = useRef(false)
   const [turn, setTurn] = useState(0)
   const [playing, setPlaying] = useState(() => states.length > 1 && !lessMotion())
   const [speed, setSpeed] = useState(1)
+  const [soundOn, setSoundOn] = useState(() => !bare && readSoundPreference())
   const last = states.length - 1
   const end = last + OUTRO
 
   useEffect(() => {
     ended.current = onEnd
   }, [onEnd])
+
+  useEffect(() => {
+    return () => {
+      soundRef.current?.close()
+      soundRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    if (bare || !soundOn || !playing || draggingRef.current) {
+      prevTurnRef.current = turn
+      return
+    }
+    const prev = prevTurnRef.current
+    prevTurnRef.current = turn
+    if (turn === prev + 1 && states[prev] && states[turn]) {
+      soundRef.current ??= createSound()
+      soundRef.current.play(soundEvents(states[prev]!, states[turn]!), speed)
+    }
+  }, [bare, soundOn, playing, turn, speed, states])
 
   useEffect(() => {
     const canvas = canvasRef.current!
@@ -70,8 +95,18 @@ export function Player({ states, names, bare = false, onEnd }: Props) {
 
   function seek(to: number) {
     position.current = to
+    prevTurnRef.current = to
     setTurn(to)
     paint.current()
+  }
+  function toggleSound() {
+    const next = !soundOn
+    setSoundOn(next)
+    writeSoundPreference(next)
+    if (next) {
+      soundRef.current ??= createSound()
+      soundRef.current.unlock()
+    }
   }
   function togglePlay() {
     if (!playing && position.current >= last) seek(0)
@@ -102,6 +137,15 @@ export function Player({ states, names, bare = false, onEnd }: Props) {
               value={turn}
               aria-label="Turn"
               aria-valuetext={`Turn ${turn} of ${last}`}
+              onPointerDown={() => {
+                draggingRef.current = true
+              }}
+              onPointerUp={() => {
+                draggingRef.current = false
+              }}
+              onPointerCancel={() => {
+                draggingRef.current = false
+              }}
               onChange={(e) => {
                 setPlaying(false)
                 seek(Number(e.target.value))
@@ -117,6 +161,21 @@ export function Player({ states, names, bare = false, onEnd }: Props) {
             onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!)}
           >
             {speed}×
+          </button>
+          <button
+            className="tile"
+            aria-label={soundOn ? 'Sound is on. Mute sound' : 'Sound is off. Turn sound on'}
+            aria-pressed={soundOn}
+            onClick={toggleSound}
+          >
+            <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+              <path fill="currentColor" d="M3 7h3l4-4v14l-4-4H3z" />
+              {soundOn ? (
+                <path fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M13 6.5a5 5 0 0 1 0 7M15.5 4a8 8 0 0 1 0 12" />
+              ) : (
+                <path fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M13 7l5 6M18 7l-5 6" />
+              )}
+            </svg>
           </button>
         </div>
       )}
