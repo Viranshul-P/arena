@@ -1,6 +1,6 @@
 ---
 title: Show knockouts on the scoreboard
-labels: easy, area: web, good first issue
+labels: Easy, area: web, good first issue
 ---
 
 The game counts how many rivals each snake knocked out (`kills` on every snake), but nobody ever sees it.

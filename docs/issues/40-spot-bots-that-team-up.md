@@ -1,6 +1,6 @@
 ---
 title: Spot bots that team up
-labels: hard, area: runner
+labels: Hard, area: runner
 ---
 
 Snake Royale has four players. Two bots of the same person, or of friends, can protect each other and share the profit.

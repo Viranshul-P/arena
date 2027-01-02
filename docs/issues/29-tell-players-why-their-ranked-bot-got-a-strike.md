@@ -1,6 +1,6 @@
 ---
 title: Tell players why their ranked bot got a strike
-labels: medium, area: runner
+labels: Medium, area: runner
 ---
 
 In practice you see every strike. In ranked matches they are thrown away, so a bot that crashes at night just loses and its owner never learns why.

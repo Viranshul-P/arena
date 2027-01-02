@@ -1,6 +1,6 @@
 ---
 title: Run a ranked ladder for more than one game
-labels: hard, area: api
+labels: Hard, area: api
 ---
 
 The tables already have a `game` column, but the code always writes `snake-royale`. A second game needs its own season, table and nightly round.

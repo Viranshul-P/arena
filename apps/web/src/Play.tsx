@@ -246,7 +246,7 @@ export function Play() {
         <p className="cause">
           {!error && !busy && !record && finished && myDeath && `${describeDeath(0, myDeath, match!.names)} on turn ${myDeath.turn}`}
         </p>
-        {match && <Player key={match.replay.hashes.at(-1)! + match.replay.seed + match.replay.bots[0]!.hash} {...match} ref={player} observation onEnd={onEnd} />}
+        {match && <Player key={match.replay.hashes.at(-1)! + match.replay.seed + match.replay.bots[0]!.hash} {...match} ref={player} ownBotObservation onEnd={onEnd} />}
 
         {(mine.length > 0 || logs.length > 0) && (
           <div className="messages">

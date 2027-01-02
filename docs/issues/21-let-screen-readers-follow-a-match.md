@@ -1,6 +1,6 @@
 ---
 title: Let screen readers follow a match
-labels: medium, area: web
+labels: Medium, area: web
 ---
 
 The board is a canvas, so for a blind player a match is silent. The line under the board already says what happened, but nothing reads it out.

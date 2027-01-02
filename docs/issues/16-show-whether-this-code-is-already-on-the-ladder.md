@@ -1,6 +1,6 @@
 ---
 title: Show whether this code is already on the ladder
-labels: easy, area: web, good first issue
+labels: Easy, area: web, good first issue
 ---
 
 After you submit, you go on editing. Soon you no longer know whether the code in front of you is the one that plays ranked matches.

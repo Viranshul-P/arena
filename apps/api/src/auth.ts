@@ -32,7 +32,11 @@ export async function currentUser(c: Ctx): Promise<User | null> {
   if (!cookie) return null
   const [id, expires] = cookie.split('.').map(Number)
   if (!id || !expires || expires < Date.now()) return null
-  return c.env.DB.prepare('SELECT id, login, name FROM users WHERE id = ?').bind(id).first<User>()
+  return c.env.DB.prepare("SELECT id, login, name FROM users WHERE id = ? AND kind <> 'deleted'").bind(id).first<User>()
+}
+
+export function clearSession(c: Ctx) {
+  deleteCookie(c, SESSION, { path: '/' })
 }
 
 export async function requireUser(c: Ctx): Promise<User> {
@@ -114,6 +118,6 @@ auth.post('/dev', async (c) => {
 })
 
 auth.post('/logout', (c) => {
-  deleteCookie(c, SESSION, { path: '/' })
+  clearSession(c)
   return c.json({ ok: true })
 })

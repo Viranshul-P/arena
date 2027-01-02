@@ -1,6 +1,6 @@
 ---
 title: Control the replay with the keyboard
-labels: easy, area: web, good first issue
+labels: Easy, area: web, good first issue
 ---
 
 Watching a match again and again is easier with keys, like in a video player.

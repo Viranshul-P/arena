@@ -1,6 +1,6 @@
 ---
 title: Keep several bots side by side
-labels: medium, area: web
+labels: Medium, area: web
 ---
 
 There is one editor and one saved bot. Trying a wild idea means losing the good version, or copying code around.

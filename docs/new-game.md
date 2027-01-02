@@ -104,6 +104,7 @@ What each function must do is written next to it in `packages/engine/src/game.ts
 - **A `null` move from a player who is still in means disqualified.** Put that player out.
 - **Everyone moves at the same time.** For a game with turns, ignore the moves of players who are not up.
 - **Every match must end.** Set a turn limit.
+- **A list that will grow, such as maps, needs `setup`.** A replay keeps only the seed, so a longer list would give an old seed something else. Return the choice from `setup(seed)`: the replay records it and hands it back to `init`, where you refuse values you do not know. Snake Royale does this for its maps.
 
 ## 3. Add house bots
 

@@ -12,7 +12,8 @@ export interface PlayerHandle {
 
 interface Props {
   ref?: Ref<PlayerHandle>
-  observation?: boolean
+  /** Only practice matches know seat zero belongs to the current player. */
+  ownBotObservation?: boolean
   states: State[]
   names: string[]
   /** Hides the controls, for the landing page. */
@@ -21,7 +22,7 @@ interface Props {
 }
 
 /** Plays a match on a canvas. Give it a new key for each match. */
-export function Player({ states, names, bare = false, onEnd, ref, observation = false }: Props) {
+export function Player({ states, names, bare = false, onEnd, ref, ownBotObservation = false }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const position = useRef(0)
   const paint = useRef(() => {})
@@ -138,7 +139,7 @@ export function Player({ states, names, bare = false, onEnd, ref, observation = 
         {latest ? describeDeath(latest.id, latest, names) : `Turn ${turn}`}
         {latest && <span>turn {latest.turn}</span>}
       </p>
-      {observation && (
+      {ownBotObservation && (
         <details className="observation" onToggle={(e) => setShowObservation(e.currentTarget.open)}>
           <summary>Your bot's observation</summary>
           {showObservation && <pre>{JSON.stringify(snakeRoyale.observe(now, 0), null, 2)}</pre>}

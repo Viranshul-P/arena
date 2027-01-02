@@ -1,6 +1,6 @@
 ---
 title: Let people write bots in Python
-labels: hard, area: sandbox
+labels: Hard, area: sandbox
 ---
 
 Many students know Python and no JavaScript. This would open Arena to them.

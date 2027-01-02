@@ -44,7 +44,7 @@ export function Replay() {
           {error}.
         </p>
       )}
-      {match && <Player key={opened} {...match} />}
+      {match && <Player key={opened} states={match.states} names={match.names} />}
     </main>
   )
 }

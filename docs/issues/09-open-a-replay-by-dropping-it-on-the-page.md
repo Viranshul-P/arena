@@ -1,6 +1,6 @@
 ---
 title: Open a replay by dropping it on the page
-labels: easy, area: web, good first issue
+labels: Easy, area: web, good first issue
 ---
 
 The replay page only has a button. Dropping a file is what most people try first.

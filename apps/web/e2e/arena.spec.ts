@@ -87,12 +87,23 @@ test('a beginner can follow the TRY THIS comment in the editor', async ({ page }
 })
 
 test('replay files open, and edited ones are refused', async ({ page }) => {
+  await page.route('**/api/me', (route) => route.fulfill({ json: { user: null, github: false, dev: true, submissionsLeft: 5, current: null } }))
   await play(page)
+  await expect(page.getByText("Your bot's observation", { exact: true })).toBeVisible()
   const file = await saveReplay(page)
   const replay = JSON.parse(readFileSync(file, 'utf8'))
   await page.goto('/replay')
   await page.getByLabel('Open replay file').setInputFiles(file)
   await expect(page.getByRole('slider', { name: 'Turn' })).toBeVisible()
+  await expect(page.locator('.observation')).toHaveCount(0)
+  // The first seat in an imported replay need not belong to the viewer.
+  replay.bots[0].name = 'Another player'
+  await page.getByLabel('Open replay file').setInputFiles({
+    name: 'another-player.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(replay)),
+  })
+  await expect(page.locator('.snakes').getByText('Another player', { exact: true })).toBeVisible()
+  await expect(page.getByText("Your bot's observation", { exact: true })).toHaveCount(0)
+  await expect(page.locator('.observation')).toHaveCount(0)
   replay.result.places.reverse()
   replay.hashes[3] = '0'
   await page
