@@ -334,7 +334,7 @@ export function Play() {
           {!error && !busy && !record && finished && myDeath && `${describeDeath(0, myDeath, match!.names)} on turn ${myDeath.turn}`}
         </p>
         {spread && (
-          <div className="spread small" aria-label="How often your snake finished in each place">
+          <div className="spread small" role="group" aria-label="How often your snake finished in each place">
             {PLACE_NAMES.map((name, place) => (
               <span key={name}>
                 {name} <b>{spread[place] ?? 0}</b>
