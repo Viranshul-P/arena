@@ -1,6 +1,6 @@
 ---
 title: Spot copied bots
-labels: hard, area: runner
+labels: Hard, area: runner
 ---
 
 A strong bot gets shared, and suddenly twenty people climb with it. The table stops meaning anything.

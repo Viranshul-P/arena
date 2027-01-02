@@ -1,6 +1,6 @@
 ---
 title: Add sounds, off by default
-labels: medium, area: web
+labels: Medium, area: web
 ---
 
 Eating, a knockout and the falling floor should be fun to hear.

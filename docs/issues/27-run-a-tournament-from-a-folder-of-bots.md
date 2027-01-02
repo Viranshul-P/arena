@@ -1,6 +1,6 @@
 ---
 title: Run a tournament from a folder of bots
-labels: medium, area: runner
+labels: Medium, area: runner
 ---
 
 A college club wants an offline event: everyone hands in a file, and one laptop finds the winner. No accounts, no internet.

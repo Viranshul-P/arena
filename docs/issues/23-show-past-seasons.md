@@ -1,6 +1,6 @@
 ---
 title: Show past seasons
-labels: medium, area: api
+labels: Medium, area: api
 ---
 
 A season lasts six weeks. When a new one starts, the old table disappears from the site, although all its data is still in the database.

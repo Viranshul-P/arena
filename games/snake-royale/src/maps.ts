@@ -2,6 +2,7 @@ import type { Direction, Point } from './rules.ts'
 
 /**
  * Maps are drawn as text. To add one, draw it here and run the tests.
+ * Never change or remove one that is already here: replays were played on it. Draw a new one instead.
  *   .  floor      #  wall
  *   ^ v < >  a snake's head, pointing the way it starts. Leave two floor tiles behind it.
  */
@@ -61,6 +62,12 @@ const drawings: Record<string, string> = {
     ........#........
     .................`,
 }
+
+/**
+ * The maps of the first 1.0.0 replays, in their order. Those replays do not name their map, so their seed
+ * picks from this list. A new map does not belong here.
+ */
+export const FIRST_MAPS = ['field', 'pillars', 'crossing']
 
 const HEADS: Record<string, Direction> = { '^': 'up', v: 'down', '<': 'left', '>': 'right' }
 

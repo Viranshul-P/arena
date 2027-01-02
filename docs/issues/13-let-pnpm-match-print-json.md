@@ -1,6 +1,6 @@
 ---
 title: Let pnpm match print JSON
-labels: easy, area: runner, good first issue
+labels: Easy, area: runner, good first issue
 ---
 
 The win table is nice to read, but hard to use in a script that compares twenty versions of a bot.

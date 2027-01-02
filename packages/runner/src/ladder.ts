@@ -85,7 +85,7 @@ export async function playLadder({ round, code }: RoundFile): Promise<Outcome[]>
 
 /**
  * Trusts nothing in the outcomes. The plan is worked out again from the site's own round, and every replay
- * must follow the rules, use the planned seed and name the planned bots.
+ * must follow the rules, use the planned seed and its map, and name the planned bots.
  */
 export async function settle(round: Round, outcomes: Outcome[]): Promise<{ results: RoundResults; replays: Map<number, string> }> {
   const plan = planOf(round)
@@ -109,6 +109,8 @@ export async function settle(round: Round, outcomes: Outcome[]): Promise<{ resul
       const states = playReplay(snakeRoyale, replay)
       const honest =
         replay.seed === seed &&
+        // A replay names its own map, so it could name one that suits a bot. The seed decides, not the file.
+        replay.setup === snakeRoyale.setup!(seed) &&
         seats.every((user, seat) => {
           const bot = replay.bots[seat]!
           return bot.name === entrants.get(user)!.name && bot.hash === hashes.get(user)

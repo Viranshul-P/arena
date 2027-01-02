@@ -613,6 +613,38 @@ aside section + section {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.delete-account {
+  margin-top: 2.5rem;
+  padding-top: 1.5rem;
+  border-top: 2px solid var(--marigold-deep);
+  max-width: 34rem;
+}
+.delete-account > p {
+  margin-bottom: 0.8rem;
+}
+.delete-account form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 0.8rem;
+}
+.delete-account label {
+  font-weight: 700;
+}
+.delete-account input {
+  display: block;
+  width: 100%;
+  margin-top: 0.4rem;
+  padding: 0.6rem 0.8rem;
+  font: inherit;
+  color: var(--ink);
+  background: var(--tile);
+  border: 0;
+  border-radius: 6px;
+}
+.delete-account .bar {
+  margin: 0.4rem 0 0;
+}
 .graph {
   margin: 2rem 0;
 }
@@ -714,4 +746,14 @@ aside section + section {
     position: static;
     height: auto;
   }
+}
+
+.observation pre {
+  max-height: 24rem;
+  overflow: auto;
+  max-width: 100%;
+}
+
+.observation summary {
+  cursor: pointer;
 }

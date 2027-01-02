@@ -1,6 +1,6 @@
 ---
 title: Show what happened in the last round
-labels: medium, area: api
+labels: Medium, area: api
 ---
 
 Matches are played overnight. In the morning players want to know what happened, not only the new table.

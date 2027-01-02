@@ -1,6 +1,6 @@
 ---
 title: Add Hermit, a house bot that stays out of trouble
-labels: medium, area: game
+labels: Medium, area: game
 ---
 
 There are three house bots: one random, one greedy and one clever. A patient one would teach a new lesson: you can win by letting the others crash.

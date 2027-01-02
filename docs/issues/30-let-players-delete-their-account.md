@@ -1,6 +1,6 @@
 ---
 title: Let players delete their account
-labels: medium, area: api
+labels: Medium, area: api
 ---
 
 People must be able to leave and take their data with them. Today there is no way to do that.

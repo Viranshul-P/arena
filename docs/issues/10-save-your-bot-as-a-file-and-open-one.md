@@ -1,6 +1,6 @@
 ---
 title: Save your bot as a file, and open one
-labels: easy, area: web, good first issue
+labels: Easy, area: web, good first issue
 ---
 
 Your code only lives in this browser. If you clear it, the bot is gone. People also want to move a bot to another computer.
