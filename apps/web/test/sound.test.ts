@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { createRng } from '@arena/engine'
 import type { State } from '@arena/snake-royale'
-import { soundEvents } from './sound'
+import { soundEvents } from '../src/sound'
 
 function makeState(overrides?: Partial<State>): State {
   return {

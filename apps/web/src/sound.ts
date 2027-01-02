@@ -1,25 +1,16 @@
 import type { State } from '@arena/snake-royale'
+import { read, write } from './storage'
 
 export type SoundCue = 'eat' | 'ko' | 'shrink'
 
-const STORAGE_KEY = 'arena.sound'
-
 /** Reads the saved sound preference, defaulting to off. */
 export function readSoundPreference(): boolean {
-  try {
-    return localStorage.getItem(STORAGE_KEY) === 'on'
-  } catch {
-    return false
-  }
+  return read('sound', 'off') === 'on'
 }
 
 /** Saves the sound preference without failing in private browsing. */
 export function writeSoundPreference(enabled: boolean): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, enabled ? 'on' : 'off')
-  } catch {
-    // Private browsing or blocked storage: sound still toggles for this session.
-  }
+  write('sound', enabled ? 'on' : 'off')
 }
 
 /** Compares two neighboring match states to find audible cues. */
