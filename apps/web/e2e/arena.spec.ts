@@ -19,7 +19,18 @@ test('the landing page plays a live match without errors', async ({ page }) => {
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
   await page.goto('/')
   await expect(page.getByText(/out on turn/).first()).toBeVisible()
+  await expect(page.locator('[aria-live="polite"]')).toHaveCount(0)
+  await expect(page.getByText('Match log')).toHaveCount(0)
   expect(problems).toEqual([])
+})
+
+test('a match on /play has a polite live region and a match log', async ({ page }) => {
+  await play(page)
+  await expect(page.locator('.player [aria-live="polite"]')).toHaveCount(1)
+  const summary = page.getByText('Match log')
+  await expect(summary).toBeVisible()
+  await summary.click()
+  await expect(page.locator('.match-log li').first()).toContainText(/Turn \d+:/)
 })
 
 test('browser and Node give identical hashes @engine', async ({ page }) => {

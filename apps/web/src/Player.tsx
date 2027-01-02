@@ -1,5 +1,5 @@
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
-import { describeDeath, snakeRoyale, type State } from '@arena/snake-royale'
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
+import { describeDeath, matchEvents, snakeRoyale, type State } from '@arena/snake-royale'
 import { drawMatch, OUTRO, SEATS } from '@arena/snake-royale/renderer'
 
 const TURN_MS = 150
@@ -98,6 +98,11 @@ export function Player({ states, names, bare = false, onEnd, ref, ownBotObservat
     .flatMap((s, id) => (s.death ? [{ id, ...s.death }] : []))
     .sort((a, b) => a.turn - b.turn)
   const latest = deaths.filter((d) => d.turn <= turn && d.turn > 0).at(-1)
+  const events = useMemo(() => matchEvents(states, names), [states, names])
+  const lastEventTurn = events.filter((e) => e.turn <= turn).at(-1)?.turn
+  const turnEvents = lastEventTurn === undefined ? [] : events.filter((e) => e.turn === lastEventTurn)
+  const announcement =
+    turnEvents.length === 0 ? '' : `Turn ${lastEventTurn}: ${turnEvents.map((e) => e.text).join('. ')}`
 
   return (
     <div className="player">
@@ -139,6 +144,11 @@ export function Player({ states, names, bare = false, onEnd, ref, ownBotObservat
         {latest ? describeDeath(latest.id, latest, names) : `Turn ${turn}`}
         {latest && <span>turn {latest.turn}</span>}
       </p>
+      {!bare && (
+        <p className="sr-only" aria-live="polite" aria-atomic="true">
+          {announcement}
+        </p>
+      )}
       {ownBotObservation && (
         <details className="observation" onToggle={(e) => setShowObservation(e.currentTarget.open)}>
           <summary>Your bot's observation</summary>
@@ -154,6 +164,21 @@ export function Player({ states, names, bare = false, onEnd, ref, ownBotObservat
           </li>
         ))}
       </ol>
+      {!bare && events.length > 0 && (
+        <details className="match-log">
+          <summary>Match log</summary>
+          <ol>
+            {events.map((e, i) => (
+              <li key={i}>
+                <b>Turn {e.turn}:</b> {e.text}{' '}
+                <span>
+                  ({e.alive} {e.alive === 1 ? 'snake' : 'snakes'} left)
+                </span>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
     </div>
   )
 }
