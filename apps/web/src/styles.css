@@ -306,6 +306,14 @@ nav a[aria-current] {
 .bar .plain {
   margin-left: auto;
 }
+.shelf .plain {
+  margin-left: 0;
+}
+.shelf select {
+  font: inherit;
+  padding: 0.3rem;
+  max-width: 12rem;
+}
 .monaco,
 .code textarea,
 .loading {

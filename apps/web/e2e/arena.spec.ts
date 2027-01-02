@@ -211,6 +211,30 @@ for (const signedIn of [false, true]) {
   })
 }
 
+test('code saved before there were named bots becomes the first bot, and survives new ones', async ({ page }) => {
+  const old = "function act() { return 'up' } // mine"
+  await page.goto('/')
+  await page.evaluate((code) => localStorage.setItem('arena.code', JSON.stringify(code)), old)
+  await page.goto('/play')
+  const chosen = page.getByLabel('Bot', { exact: true })
+  await expect(chosen.locator('option')).toHaveText(['My bot'])
+  const saved = () => page.evaluate(() => (JSON.parse(localStorage.getItem('arena.bots')!) as string[]).map((b) => (JSON.parse(b) as { code: string }).code))
+  expect(await saved()).toEqual([old])
+
+  await page.getByRole('button', { name: 'Copy', exact: true }).click()
+  await expect(chosen.locator('option')).toHaveText(['My bot', 'My bot copy'])
+  await expect(page.getByLabel('Opponent 1').locator('optgroup option')).toHaveText(['My bot', 'My bot copy'])
+
+  page.once('dialog', (d) => void d.dismiss())
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await expect(chosen.locator('option')).toHaveCount(2)
+  page.once('dialog', (d) => void d.accept())
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await page.reload()
+  await expect(chosen.locator('option')).toHaveText(['My bot'])
+  expect(await saved()).toEqual([old])
+})
+
 test('messages jump to a paused turn, including after the match ends @phone', async ({ page }) => {
   await page.route('**/api/me', (route) => route.fulfill({ json: { user: null, github: false, dev: true, submissionsLeft: 5, current: null } }))
   await play(page, 'function act(o) { console.log("at " + o.turn); return "invalid" }')
