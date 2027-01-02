@@ -124,3 +124,53 @@ export interface RoundResults {
   /** Why bots were refused a move. Only the bot's owner may read these. */
   strikes: { match: number; user: number; turn: number; reason: string; disqualified: boolean }[]
 }
+
+export type ParticipantKind = Kind | 'deleted'
+
+export interface SeasonParticipant {
+  id: number
+  kind: ParticipantKind
+  house: string | null
+}
+
+export interface SeasonRoundEntrant {
+  id: number
+  /** Integer version id (0 for house bots). Never bot source code or hashes. */
+  version: number
+  mu: number
+  sigma: number
+  points: number
+  placement: boolean
+}
+
+export interface SeasonRoundSnapshot {
+  id: number
+  closedAt: number
+  /** Pre-round snapshot entries only for participants appearing in matches on this page. */
+  entrants: SeasonRoundEntrant[]
+}
+
+export interface SeasonMatchPlayer {
+  seat: number
+  userId: number
+  place: number | null
+  rivals: number
+}
+
+export interface SeasonMatch {
+  id: number
+  roundId: number
+  turns: number
+  void: boolean
+  /** Relative path to the public replay endpoint, or null when the match was void. */
+  replayPath: string | null
+  players: SeasonMatchPlayer[]
+}
+
+export interface SeasonMatchesPage {
+  season: { id: number; game: string; startsAt: number; endsAt: number }
+  participants: SeasonParticipant[]
+  rounds: SeasonRoundSnapshot[]
+  matches: SeasonMatch[]
+  nextCursor: number | null
+}

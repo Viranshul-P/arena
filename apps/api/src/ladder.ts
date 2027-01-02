@@ -1,11 +1,24 @@
-import { NEW_RATING, reopen } from '@arena/rating'
+import { NEW_RATING, points, reopen } from '@arena/rating'
 import { Hono } from 'hono'
 import { DAY, gameOf, Problem, type App, type Env } from './env.ts'
 import { cleanupDeletedCode } from './players.ts'
 import { latestSeason } from './tables.ts'
-import type { Round, RoundResults, SnapshotEntrant } from './types.ts'
+import type {
+  ParticipantKind,
+  Round,
+  RoundResults,
+  SeasonMatch,
+  SeasonMatchPlayer,
+  SeasonMatchesPage,
+  SeasonParticipant,
+  SeasonRoundEntrant,
+  SeasonRoundSnapshot,
+  SnapshotEntrant,
+} from './types.ts'
 
 const SEASON_DAYS = 42
+const DEFAULT_PAGE_LIMIT = 200
+const MAX_PAGE_LIMIT = 500
 
 /** Only the ladder runner's plan and upload steps know the token. The step that runs bots does not. */
 export const ladder = new Hono<App>()
@@ -166,4 +179,174 @@ ladder.post('/rounds/:id{[0-9]+}/results', async (c) => {
   if (saved !== body.digest) throw new Problem(409, 'This round already has different results. Nothing was changed')
   await clean()
   return c.json({ applied: false })
+})
+
+function parseSafeInt(raw: string, pattern: RegExp, message: string): number {
+  if (!pattern.test(raw)) throw new Problem(400, message)
+  const value = Number(raw)
+  if (!Number.isSafeInteger(value)) throw new Problem(400, message)
+  return value
+}
+
+function singleQuery(values: string[] | undefined, name: string): string | undefined {
+  if (!values || values.length === 0) return undefined
+  if (values.length > 1) throw new Problem(400, `Duplicate ${name} parameter`)
+  return values[0]
+}
+
+/**
+ * Read-only paginated export of finalized matches for a season, behind the ladder token.
+ * Uses explicit allowlisted projections so bot source code, hashes, logins, round keys, strikes
+ * and credentials are never returned.
+ */
+ladder.get('/seasons/:season/matches', async (c) => {
+  const seasonId = parseSafeInt(c.req.param('season'), /^[1-9][0-9]*$/, 'Bad season id')
+  const rawAfter = singleQuery(c.req.queries('after'), 'after')
+  const rawLimit = singleQuery(c.req.queries('limit'), 'limit')
+  const after = rawAfter === undefined ? 0 : parseSafeInt(rawAfter, /^(0|[1-9][0-9]*)$/, 'Bad cursor')
+  const limit =
+    rawLimit === undefined ? DEFAULT_PAGE_LIMIT : parseSafeInt(rawLimit, /^[1-9][0-9]*$/, 'Bad limit')
+  if (limit < 1 || limit > MAX_PAGE_LIMIT) {
+    throw new Problem(400, `Limit must be an integer between 1 and ${MAX_PAGE_LIMIT}`)
+  }
+
+  c.header('Cache-Control', 'private, no-store')
+
+  const season = await c.env.DB.prepare('SELECT id, game, starts_at, ends_at FROM seasons WHERE id = ?')
+    .bind(seasonId)
+    .first<{ id: number; game: string; starts_at: number; ends_at: number }>()
+  if (!season) throw new Problem(404, 'No such season')
+
+  const seasonMeta: SeasonMatchesPage['season'] = {
+    id: season.id,
+    game: season.game,
+    startsAt: season.starts_at,
+    endsAt: season.ends_at,
+  }
+
+  // Request one extra row to determine whether another page exists without a phantom empty tail page.
+  const { results: rawMatches } = await c.env.DB.prepare(
+    `SELECT m.id, m.round_id, m.turns, m.void_reason IS NOT NULL AS is_void
+     FROM matches m
+     JOIN rounds r ON r.id = m.round_id
+     WHERE r.season_id = ?1 AND r.digest IS NOT NULL AND m.id > ?2
+     ORDER BY m.id ASC
+     LIMIT ?3`,
+  )
+    .bind(seasonId, after, limit + 1)
+    .all<{ id: number; round_id: number; turns: number; is_void: number }>()
+
+  if (rawMatches.length === 0) {
+    return c.json<SeasonMatchesPage>({
+      season: seasonMeta,
+      participants: [],
+      rounds: [],
+      matches: [],
+      nextCursor: null,
+    })
+  }
+
+  const hasMore = rawMatches.length > limit
+  const pageMatches = hasMore ? rawMatches.slice(0, limit) : rawMatches
+  const matchIdsJson = JSON.stringify(pageMatches.map((m) => m.id))
+  const roundIds = [...new Set(pageMatches.map((m) => m.round_id))].sort((a, b) => a - b)
+  const roundIdsJson = JSON.stringify(roundIds)
+
+  const [playerResult, roundResult, participantResult] = await c.env.DB.batch<unknown>([
+    c.env.DB.prepare(
+      `SELECT match_id, seat, user_id, place, rivals
+       FROM match_players
+       WHERE match_id IN (SELECT value FROM json_each(?1))
+       ORDER BY match_id ASC, seat ASC`,
+    ).bind(matchIdsJson),
+    c.env.DB.prepare(
+      `SELECT id, snapshot, closed_at
+       FROM rounds
+       WHERE id IN (SELECT value FROM json_each(?1)) AND season_id = ?2 AND digest IS NOT NULL
+       ORDER BY id ASC`,
+    ).bind(roundIdsJson, seasonId),
+    c.env.DB.prepare(
+      `SELECT id, kind, house
+       FROM users
+       WHERE id IN (
+         SELECT DISTINCT user_id FROM match_players WHERE match_id IN (SELECT value FROM json_each(?1))
+       )
+       ORDER BY id ASC`,
+    ).bind(matchIdsJson),
+  ])
+
+  const playerRows = playerResult!.results as {
+    match_id: number
+    seat: number
+    user_id: number
+    place: number | null
+    rivals: number
+  }[]
+  const playersByMatch = new Map<number, SeasonMatchPlayer[]>()
+  const usersByRound = new Map<number, Set<number>>()
+  const matchToRound = new Map(pageMatches.map((m) => [m.id, m.round_id]))
+  for (const row of playerRows) {
+    let list = playersByMatch.get(row.match_id)
+    if (!list) {
+      list = []
+      playersByMatch.set(row.match_id, list)
+    }
+    list.push({ seat: row.seat, userId: row.user_id, place: row.place, rivals: row.rivals })
+    const roundId = matchToRound.get(row.match_id)
+    if (roundId !== undefined) {
+      let seen = usersByRound.get(roundId)
+      if (!seen) {
+        seen = new Set()
+        usersByRound.set(roundId, seen)
+      }
+      seen.add(row.user_id)
+    }
+  }
+
+  const participants: SeasonParticipant[] = (
+    participantResult!.results as { id: number; kind: ParticipantKind; house: SeasonParticipant['house'] }[]
+  ).map((u) => ({
+    id: u.id,
+    kind: u.kind,
+    house: u.kind === 'deleted' ? null : u.house,
+  }))
+
+  const rounds: SeasonRoundSnapshot[] = (
+    roundResult!.results as { id: number; snapshot: string; closed_at: number | null }[]
+  ).map((r) => {
+    const needed = usersByRound.get(r.id) ?? new Set<number>()
+    const snapshot = JSON.parse(r.snapshot) as SnapshotEntrant[]
+    const entrants: SeasonRoundEntrant[] = snapshot
+      .filter((e) => needed.has(e.id))
+      .sort((a, b) => a.id - b.id)
+      .map((e) => ({
+        id: e.id,
+        version: e.version,
+        mu: e.mu,
+        sigma: e.sigma,
+        points: points(e),
+        placement: e.placement,
+      }))
+    return { id: r.id, closedAt: r.closed_at ?? 0, entrants }
+  })
+
+  const matches: SeasonMatch[] = pageMatches.map((m) => {
+    const isVoid = m.is_void === 1
+    return {
+      id: m.id,
+      roundId: m.round_id,
+      turns: m.turns,
+      void: isVoid,
+      replayPath: isVoid ? null : `/api/matches/${m.id}`,
+      players: playersByMatch.get(m.id) ?? [],
+    }
+  })
+
+  return c.json<SeasonMatchesPage>({
+    season: seasonMeta,
+    participants,
+    rounds,
+    matches,
+    nextCursor: hasMore ? pageMatches.at(-1)!.id : null,
+  })
 })
