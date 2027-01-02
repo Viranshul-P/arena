@@ -346,6 +346,15 @@ nav a[aria-current] {
   padding: 0 3%;
   min-height: 1.55em;
 }
+.spread {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.1rem;
+}
+.spread b {
+  font-family: var(--display);
+  font-size: 1.1em;
+}
 .messages,
 .goals,
 .rivals {

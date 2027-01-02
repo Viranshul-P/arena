@@ -81,6 +81,13 @@ test('a beginner can follow the TRY THIS comment in the editor', async ({ page }
   await expect(editor.locator('.squiggly-error')).toHaveCount(0)
   await page.getByRole('button', { name: 'Run 20' }).click()
   await expect(page.getByText(/Your snake won \d+ of 20 matches/)).toBeVisible()
+  // The run also says how the places were spread, and all 20 matches are counted.
+  await expect(page.locator('.spread')).toContainText(/First[\s\S]*Second[\s\S]*Third[\s\S]*Fourth/)
+  // The row is a labelled group, not a plain div, so screen readers announce its label.
+  await expect(page.getByRole('group', { name: 'How often your snake finished in each place' })).toBeVisible()
+  const placeCounts = page.locator('.spread span b')
+  await expect(placeCounts).toHaveCount(4)
+  expect((await placeCounts.allTextContents()).reduce((sum, value) => sum + Number(value), 0)).toBe(20)
   await page.reload()
   await expect(editor).toContainText('const food = nearest')
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('arena.code')!))).not.toContain('// const food')
