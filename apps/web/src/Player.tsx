@@ -135,6 +135,7 @@ export function Player({ states, names, bare = false, onEnd, ref, ownBotObservat
           </button>
         </div>
       )}
+      {!bare && <p className="map-name">Map: {now.map.charAt(0).toUpperCase() + now.map.slice(1)}</p>}
       <p className="feed">
         {latest ? describeDeath(latest.id, latest, names) : `Turn ${turn}`}
         {latest && <span>turn {latest.turn}</span>}
