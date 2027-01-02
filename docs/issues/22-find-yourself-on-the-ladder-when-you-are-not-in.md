@@ -1,6 +1,6 @@
 ---
 title: Find yourself on the ladder when you are not in the top 100
-labels: medium, area: api
+labels: Medium, area: api
 ---
 
 `GET /api/leaderboard` returns the first 100. A player on rank 240 opens the ladder and is simply not there.

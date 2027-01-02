@@ -11,7 +11,7 @@ bot code ──> sandbox (QuickJS, one per bot) ──> engine (asks each bot, a
 1. `apps/web` or `packages/runner` starts a worker and sends it a seed and four bots.
 2. `packages/sandbox` starts one QuickJS per bot and gives it ticks, memory and stack limits.
 3. `packages/engine` loops: `observe` for each player, `act()` in the sandbox, `validate`, then `step`.
-4. The result is a replay: seed, moves and a hash per turn. Anyone can run it again and must get the same hashes.
+4. The result is a replay: seed, the game's `setup` value (Snake Royale keeps the map name there), moves and a hash per turn. Anyone can run it again and must get the same hashes.
 
 A ranked round is `plan`, `play`, `upload` in `packages/runner/src/ladder.ts`. `apps/api` stores the outcome and never runs a bot.
 
@@ -32,7 +32,7 @@ A ranked round is `plan`, `play`, `upload` in `packages/runner/src/ladder.ts`. `
 
 1. **Same seed, same match, everywhere.** Game and engine code uses whole numbers and `randInt()`. Never `Math.random`, `Date`, or a float in the state.
 2. **`step` never changes the state it was given.** It returns a new one.
-3. **Changing a rule or a map changes old replays.** Bump `version` in the game's rules and update the hash in `packages/runner/test/match.test.ts`, and say so in the pull request.
+3. **Old replays must keep playing.** To add a map, draw a new one and record its checksum in `games/snake-royale/test/replays.test.ts`; the test tells you the line. Do not bump `version`. Never change or remove a map that is there. Changing a *rule* does stop old replays: bump `version` in the game's rules and say so in the pull request. The test that plays the kept replay will fail then, on purpose.
 4. **Never run a bot outside QuickJS**, and never give a bot a new function from outside.
 5. **Treat replays, challenge links and request bodies as hostile.** Check them, limit their size, and test the refusal.
 6. **Never show invented players, ranks or numbers.** Sample data says "sample data".

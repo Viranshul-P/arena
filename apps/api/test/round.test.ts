@@ -1,7 +1,8 @@
 import { loadBot } from '@arena/runner'
 import { planLadder, playLadder, runLadder, settle, uploadLadder, type LadderApi } from '@arena/runner/ladder'
 import { PLACEMENT_MATCHES } from '@arena/rating'
-import { houseBots } from '@arena/snake-royale'
+import { runMatch } from '@arena/engine'
+import { houseBots, maps, snakeRoyale } from '@arena/snake-royale'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { DAY } from '../src/env.ts'
 import { monday } from '../src/tables.ts'
@@ -74,6 +75,18 @@ test('edited results are refused before anything is sent', async () => {
   await expect(change((o) => replayOf(o[0]!).bots.reverse())).rejects.toThrow(/not the match that was planned/)
   await expect(change((o) => (o[0] = o[1]!))).rejects.toThrow(/not the match that was planned/)
   await expect(change((o) => o.pop())).rejects.toThrow(/Expected/)
+  // A true match on a map the seed did not choose, or with no map named: every hash is correct.
+  const rematch = (setup: ((seed: number) => string) | undefined) =>
+    change((o) => {
+      const replay = replayOf(o[0]!)
+      const silent = replay.bots.map((b) => ({ ...b, act: () => ({ action: null }) }))
+      const forged = runMatch({ ...snakeRoyale, setup }, replay.seed, silent).replay
+      delete replay.setup
+      Object.assign(replay, forged)
+    })
+  const other = maps.find((m) => m.name !== replayOf(outcomes[0]!).setup)!.name
+  await expect(rematch(() => other)).rejects.toThrow(/not the match that was planned/)
+  await expect(rematch(undefined)).rejects.toThrow(/not the match that was planned/)
   await expect(
     change((o) => {
       const replay = replayOf(o[0]!)

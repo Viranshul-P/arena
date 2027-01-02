@@ -43,6 +43,16 @@ None of this has been done yet.
 3. Set `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SESSION_SECRET` and `LADDER_TOKEN` with `wrangler secret put`. Use long random values for the last two. Never set `DEV_LOGIN`.
 4. Build the site, apply the migrations with `--remote`, and deploy.
 
+
+## Social sharing preview
+
+Set VITE_SITE_URL to the public HTTPS site origin without a trailing slash before building.
+
+    VITE_SITE_URL=https://your-site.example pnpm build
+
+Vite uses this value to generate the absolute Open Graph image URL.
+The preview shows a real Snake Royale match generated with seed 42.
+
 ## When a match is void
 
 Ticks stop loops at the same step everywhere, but some built-ins do a lot of work in one tick. A bot that stalls that way, or breaks the sandbox itself, voids the match. The outcome names the bot, so the ladder must count it as a loss for that bot. Otherwise losing bots could stall on purpose.

@@ -1,6 +1,6 @@
 ---
 title: Make the site work with more than one game
-labels: hard, area: web
+labels: Hard, area: web
 ---
 
 The engine, sandbox and terminal can run any game. The site only knows Snake Royale. Tank Duel and Territory need this before anyone can play them in the browser.

@@ -90,7 +90,7 @@ tables.get('/leaderboard', async (c) => {
   const [rows, last] = await c.env.DB.batch<unknown>([
     c.env.DB.prepare(
       `SELECT u.login, u.name, u.kind, r.points, r.played, r.wins FROM ratings r JOIN users u ON u.id = r.user_id
-       WHERE r.season_id = ? ORDER BY r.points DESC, u.id LIMIT ${TOP}`,
+       WHERE r.season_id = ? AND u.kind <> 'deleted' ORDER BY r.points DESC, u.id LIMIT ${TOP}`,
     ).bind(season.id),
     c.env.DB.prepare('SELECT MAX(closed_at) AS at FROM rounds WHERE season_id = ?').bind(season.id),
   ])
@@ -115,7 +115,7 @@ tables.get('/climbers', async (c) => {
        SELECT u.login, u.name, u.kind,
          ${before} ?2 ORDER BY h.round_id DESC LIMIT 1) AS starting,
          ${before} ?3 ORDER BY h.round_id DESC LIMIT 1) AS ending
-       FROM ratings r JOIN users u ON u.id = r.user_id WHERE r.season_id = ?1 AND u.kind <> 'house'
+       FROM ratings r JOIN users u ON u.id = r.user_id WHERE r.season_id = ?1 AND u.kind NOT IN ('house', 'deleted')
      ) WHERE climb > 0 ORDER BY climb DESC, login LIMIT 20`,
   )
     .bind(season.id, from, to)
@@ -126,7 +126,7 @@ tables.get('/climbers', async (c) => {
 
 tables.get('/players/:login', async (c) => {
   const { DB } = c.env
-  const user = await DB.prepare('SELECT id, login, name, kind FROM users WHERE login = ?')
+  const user = await DB.prepare("SELECT id, login, name, kind FROM users WHERE login = ? AND kind <> 'deleted'")
     .bind(c.req.param('login'))
     .first<{ id: number } & Pick<Profile, 'login' | 'name' | 'kind'>>()
   if (!user) throw new Problem(404, 'There is no player with that name')
@@ -166,11 +166,27 @@ tables.get('/players/:login', async (c) => {
 })
 
 tables.get('/matches/:id{[0-9]+}', async (c) => {
-  const file = await c.env.FILES.get(`replays/${c.req.param('id')}.json`)
+  const id = c.req.param('id')
+  const [file, deleted] = await Promise.all([
+    c.env.FILES.get(`replays/${id}.json`),
+    c.env.DB.prepare(
+      `SELECT p.seat FROM match_players p JOIN users u ON u.id = p.user_id
+       WHERE p.match_id = ? AND u.kind = 'deleted'`,
+    )
+      .bind(Number(id))
+      .all<{ seat: number }>(),
+  ])
   if (!file) throw new Problem(404, 'There is no replay for that match')
-  // A replay never changes, so browsers may keep it for good.
-  return c.body(file.body as unknown as ReadableStream, 200, {
-    'Content-Type': 'application/json',
-    'Cache-Control': 'public, max-age=31536000, immutable',
-  })
+  if (deleted.results.length === 0) {
+    // A replay never changes, so browsers may keep it for good.
+    return c.body(file.body as unknown as ReadableStream, 200, {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'public, max-age=31536000, immutable',
+    })
+  }
+  const replay = (await file.json()) as { bots: { name: string; hash: string }[] }
+  for (const { seat } of deleted.results) {
+    if (replay.bots[seat]) replay.bots[seat].name = 'Deleted player'
+  }
+  return c.json(replay, 200, { 'Cache-Control': 'public, max-age=300' })
 })

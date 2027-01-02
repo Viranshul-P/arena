@@ -1,6 +1,6 @@
 ---
 title: Jump from a message to its turn, and see what the bot saw
-labels: medium, area: web
+labels: Medium, area: web
 ---
 
 "From your bot" lists strikes and `console.log` lines with their turn. To understand one, you have to drag the slider to that turn by hand and guess what the bot was given.

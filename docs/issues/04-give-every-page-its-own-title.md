@@ -1,6 +1,6 @@
 ---
 title: Give every page its own title
-labels: easy, area: web, good first issue
+labels: Easy, area: web, good first issue
 ---
 
 Every page is called "Arena: write a snake, watch it fight". With five tabs open, or in the browser history, you cannot tell them apart.

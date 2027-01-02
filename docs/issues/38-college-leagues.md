@@ -1,6 +1,6 @@
 ---
 title: College leagues
-labels: hard, area: api
+labels: Hard, area: api
 ---
 
 Friend leagues work by invite link. Colleges want one table where their students show up together and colleges can be compared.

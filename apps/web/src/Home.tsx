@@ -16,7 +16,7 @@ export function Home() {
   const [match, setMatch] = useState<Match | null>(null)
   const [broken, setBroken] = useState(false)
   // The starting board shows at once, while the sandbox is still loading.
-  const [waiting] = useState(() => [snakeRoyale.init(seed)])
+  const [waiting] = useState(() => [snakeRoyale.init(seed, snakeRoyale.setup!(seed))])
 
   useEffect(() => {
     let live = true

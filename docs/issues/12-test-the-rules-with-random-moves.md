@@ -1,6 +1,6 @@
 ---
 title: Test the rules with random moves
-labels: easy, area: game, good first issue
+labels: Easy, area: game, good first issue
 ---
 
 The tests play whole matches, but always with the safe fallback move. Random moves reach stranger boards: pile-ups, three snakes on one tile, deaths on falling floor.

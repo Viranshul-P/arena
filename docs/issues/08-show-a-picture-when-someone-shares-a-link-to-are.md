@@ -1,6 +1,6 @@
 ---
 title: Show a picture when someone shares a link to Arena
-labels: easy, area: web, good first issue
+labels: Easy, area: web, good first issue
 ---
 
 Paste an Arena link into WhatsApp or Discord and you get plain text. A picture gets far more clicks.

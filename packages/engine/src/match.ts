@@ -4,6 +4,7 @@ import { hashState } from './hash.ts'
 export const MAX_STRIKES = 3
 /** No game may run longer than this, so a buggy plugin or a hostile replay file cannot hang the player. */
 export const MAX_TURNS = 5000
+export const MAX_SETUP = 100
 
 export type BotReply = { action: unknown; logs?: string[] } | { error: string; logs?: string[] }
 
@@ -19,6 +20,8 @@ export interface Replay<Action = unknown> {
   game: string
   version: string
   seed: number
+  /** What the game's setup() chose. Its meaning belongs to the game. */
+  setup?: string
   bots: { name: string; hash: string }[]
   /** actions[turn][player]. Null means out of the match, or disqualified on this turn. */
   actions: (Action | null)[][]
@@ -42,7 +45,8 @@ export interface MatchReport<Action = unknown> {
 
 export function runMatch<S, A, O>(game: Game<S, A, O>, seed: number, bots: Bot[]): MatchReport<A> {
   if (bots.length !== game.players) throw new Error(`${game.id} needs ${game.players} bots, got ${bots.length}`)
-  let state = game.init(seed)
+  const setup = game.setup?.(seed)
+  let state = game.init(seed, setup)
   let result = game.result(state)
   const actions: (A | null)[][] = []
   const hashes = [hashState(state)]
@@ -78,6 +82,7 @@ export function runMatch<S, A, O>(game: Game<S, A, O>, seed: number, bots: Bot[]
     game: game.id,
     version: game.version,
     seed,
+    ...(setup !== undefined && { setup }),
     bots: bots.map(({ name, hash }) => ({ name, hash })),
     actions,
     hashes,
@@ -95,7 +100,10 @@ export function playReplay<S, A, O>(game: Game<S, A, O>, replay: Replay<A>): S[]
   if (replay.game !== game.id || replay.version !== game.version) {
     throw new Error(`This replay needs ${replay.game} ${replay.version}, but this is ${game.id} ${game.version}`)
   }
-  let state = game.init(replay.seed)
+  if (replay.setup !== undefined && !game.setup) {
+    throw new Error(`This replay has a setup value, but ${game.id} does not use one`)
+  }
+  let state = game.init(replay.seed, replay.setup)
   const states = [state]
   const check = (turn: number) => {
     if (hashState(state) !== replay.hashes[turn]) throw new Error(`Replay does not match the game at turn ${turn}`)
@@ -132,6 +140,7 @@ export function parseReplay(text: string, game: AnyGame): Replay {
     typeof r.game === 'string' &&
     typeof r.version === 'string' &&
     Number.isSafeInteger(r.seed) &&
+    (r.setup === undefined || (typeof r.setup === 'string' && r.setup.length <= MAX_SETUP)) &&
     Array.isArray(r.bots) &&
     r.bots.length === game.players &&
     r.bots.every((b) => typeof b?.name === 'string' && b.name.length <= 40 && typeof b.hash === 'string') &&

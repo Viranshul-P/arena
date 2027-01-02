@@ -1,6 +1,6 @@
 ---
 title: New game: Tank Duel
-labels: hard, area: game
+labels: Hard, area: game
 ---
 
 Two tanks, one maze, shells that bounce. The first game with aiming, for people who like geometry.
