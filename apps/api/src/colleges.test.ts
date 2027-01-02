@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { hashVerificationCode, isAcademicEmail, scoreColleges } from './colleges.ts'
+import { createCollegeRoutes, hashVerificationCode, isAcademicEmail, scoreColleges } from './colleges.ts'
 
 describe('isAcademicEmail', () => {
   it('accepts allowlisted academic domains', () => {
@@ -103,5 +103,51 @@ describe('college verification refusals and leave flow', () => {
     // Leaving completely removes the link
     members.delete(key(7, 10))
     expect(members.has(key(7, 10))).toBe(false)
+  })
+})
+
+describe('createCollegeRoutes HTTP refusals', () => {
+  it('rejects unauthenticated requests with 401 and unknown colleges with 404', async () => {
+    const app = createCollegeRoutes()
+    const dbNoSession = {
+      prepare: () => ({
+        bind: () => ({
+          first: async () => null,
+        }),
+      }),
+    }
+
+    const unauthRes = await app.request(
+      '/colleges/mit/verify/start',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'student@mit.edu' }),
+      },
+      { DB: dbNoSession } as never,
+    )
+    expect(unauthRes.status).toBe(401)
+
+    const dbWithSessionNoCollege = {
+      prepare: (sql: string) => ({
+        bind: () => ({
+          first: async () => (sql.includes('sessions') ? { id: 7, github_id: 7, handle: 'alice' } : null),
+        }),
+      }),
+    }
+
+    const notFoundRes = await app.request(
+      '/colleges/unknown-u/verify/start',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: 'session=valid-token',
+        },
+        body: JSON.stringify({ email: 'student@mit.edu' }),
+      },
+      { DB: dbWithSessionNoCollege } as never,
+    )
+    expect(notFoundRes.status).toBe(404)
   })
 })
