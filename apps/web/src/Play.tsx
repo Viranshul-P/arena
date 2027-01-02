@@ -4,7 +4,7 @@ import { describeDeath, houseBots, snakeRoyale, type HouseBotId } from '@arena/s
 import starter from '@arena/snake-royale/bots/starter.js?raw'
 import type { BotSource } from '@arena/sandbox'
 import { api, messageOf, useMe } from './api.ts'
-import { houseBot, randomSeed, runMatch, type Match } from './arena.ts'
+import { createHost, host, houseBot, randomSeed, runMatch, type Match } from './arena.ts'
 import { makeChallenge, readChallenge } from './challenge.ts'
 import { shareLink } from './share.ts'
 import { Player, type PlayerHandle } from './Player.tsx'
@@ -25,6 +25,13 @@ type Rivals = [string, string, string]
 
 const isBot = (id: string | null): id is HouseBotId => houseBots.some((b) => b.id === id)
 const PLACES = ['', 'You won!', 'Second place', 'Third place', 'Fourth place']
+const PLACE_NAMES = ['First', 'Second', 'Third', 'Fourth'] as const
+
+/**
+ * Run 20 shares the matches across a few workers. Keep one core free for the page, and never use
+ * more than 4: four bots can need up to 128 MB in one match, which matters on phones.
+ */
+const practiceWidth = () => Math.min(4, Math.max(1, (navigator.hardwareConcurrency ?? 2) - 1))
 
 function firstRivals(shelf: Shelf): Rivals {
   const wanted = new URLSearchParams(location.search).get('vs')
@@ -60,6 +67,8 @@ export function Play() {
     new URLSearchParams(location.search).get('signin') === 'failed' ? 'GitHub sign-in did not finish. Try again' : null,
   )
   const [record, setRecord] = useState<string | null>(null)
+  /** Counts of first, second, third and fourth places from the latest Run 20. */
+  const [spread, setSpread] = useState<number[] | null>(null)
   const [codeHash, setCodeHash] = useState<string | null>(null)
   const [done, setDone] = useState<Goal[]>(() => read<Goal[]>('goals', []))
   // Phones get a plain text box. Monaco is several megabytes and does not support touch keyboards.
@@ -90,6 +99,7 @@ export function Play() {
     // The match that starts by itself must not wipe a message about the link or the sign-in.
     if (!opening) setError(null)
     setRecord(null)
+    setSpread(null)
     try {
       const next = await runMatch(seed, bots())
       setMatch(next)
@@ -109,6 +119,7 @@ export function Play() {
     setBusy('Checking your snake')
     setError(null)
     setRecord(null)
+    setSpread(null)
     try {
       // The server never runs bots, so the check that it can play at all happens here.
       const trial = await runMatch(randomSeed(), bots())
@@ -128,6 +139,7 @@ export function Play() {
 
   async function challenge() {
     setError(null)
+    setSpread(null)
     try {
       const link = await makeChallenge(me?.user?.name ?? 'A friend', code)
       setRecord(await shareLink(link, 'Can your snake beat mine?'))
@@ -138,18 +150,49 @@ export function Play() {
 
   async function practise() {
     setError(null)
-    let wins = 0
+    setSpread(null)
+    const width = practiceWidth()
+    // Lane one is the shared host that also runs single matches. Only the other lanes are extra
+    // workers made for this run, and only those are closed in the finally below.
+    const extraHosts = Array.from({ length: width - 1 }, () => createHost())
+    const lanes = [host, ...extraHosts]
+    // counts[place - 1] is how often the player finished in that place.
+    const counts = [0, 0, 0, 0]
+    let next = 0
+    let played = 0
+    // The shared lane cannot be terminated, so it checks this after its one in-flight match and stops.
+    let aborted = false
+    setBusy(`0 of ${PRACTICE_MATCHES} matches finished`)
     try {
-      for (let i = 0; i < PRACTICE_MATCHES; i++) {
-        setBusy(`Match ${i + 1} of ${PRACTICE_MATCHES}`)
-        const { replay } = await runMatch(randomSeed(), bots())
-        if (replay.result.places[0] === 1) wins++
-      }
+      await Promise.all(
+        lanes.map(async (matchHost) => {
+          // Lanes share `next` and pull the next match when free, so a slow match holds up only its lane.
+          while (!aborted && next < PRACTICE_MATCHES) {
+            next++
+            const { replay } = await runMatch(randomSeed(), bots(), matchHost)
+            // Another lane failed and ended the run; do not count it or paint progress after the finally.
+            if (aborted) return
+            const place = replay.result.places[0]
+            if (place !== undefined && place >= 1 && place <= counts.length) {
+              counts[place - 1] = (counts[place - 1] ?? 0) + 1
+            }
+            played++
+            setBusy(`${played} of ${PRACTICE_MATCHES} matches finished`)
+          }
+        }),
+      )
+      const wins = counts[0] ?? 0
+      setSpread(counts)
       setRecord(`Your snake won ${wins} of ${PRACTICE_MATCHES} matches. Pure luck would be ${PRACTICE_MATCHES / 4}.`)
     } catch (e) {
+      // The first failed match rejects Promise.all; the flag stops the shared lane, the finally stops the extras.
+      aborted = true
       setError(messageOf(e))
+    } finally {
+      // Close only the workers Run 20 added, on success and on failure. The shared host stays open.
+      for (const matchHost of extraHosts) matchHost.close()
+      setBusy(null)
     }
-    setBusy(null)
   }
 
   useEffect(() => {
@@ -290,6 +333,15 @@ export function Play() {
         <p className="cause">
           {!error && !busy && !record && finished && myDeath && `${describeDeath(0, myDeath, match!.names)} on turn ${myDeath.turn}`}
         </p>
+        {spread && (
+          <div className="spread small" aria-label="How often your snake finished in each place">
+            {PLACE_NAMES.map((name, place) => (
+              <span key={name}>
+                {name} <b>{spread[place] ?? 0}</b>
+              </span>
+            ))}
+          </div>
+        )}
         {match && <Player key={match.replay.hashes.at(-1)! + match.replay.seed + match.replay.bots[0]!.hash} {...match} ref={player} ownBotObservation onEnd={onEnd} />}
 
         {(mine.length > 0 || logs.length > 0) && (
