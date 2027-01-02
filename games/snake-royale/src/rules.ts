@@ -1,5 +1,5 @@
 import { createRng, randInt, shuffle, type Game, type Rng } from '@arena/engine'
-import { maps } from './maps.ts'
+import { FIRST_MAPS, maps } from './maps.ts'
 
 export const PLAYERS = 4
 export const MAX_TURNS = 300
@@ -106,9 +106,18 @@ function addFood(state: State): void {
   }
 }
 
-function init(seed: number): State {
+/** The map of a new match. The replay keeps its name, so maps added later do not change this match. */
+function setup(seed: number): string {
+  return maps[randInt(createRng(seed), maps.length)]!.name
+}
+
+function init(seed: number, mapName?: string): State {
   const rng = createRng(seed)
-  const map = maps[randInt(rng, maps.length)]!
+  // Rolled even when the replay names the map, so that every roll after it stays the same.
+  const roll = randInt(rng, FIRST_MAPS.length)
+  const name = mapName === undefined ? FIRST_MAPS[roll] : mapName
+  const map = maps.find((m) => m.name === name)
+  if (!map) throw new Error(`This replay uses a map that Arena does not have: ${JSON.stringify(name).slice(0, 60)}`)
   const safe = { minX: 0, minY: 0, maxX: map.width - 1, maxY: map.height - 1 }
   const state: State = {
     turn: 0,
@@ -235,6 +244,7 @@ export const snakeRoyale: Game<State, Direction, Observation> = {
   id: 'snake-royale',
   version: '1.0.0',
   players: PLAYERS,
+  setup,
   init,
   observe,
   validate,

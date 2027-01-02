@@ -6,6 +6,7 @@
   "exports": "./src/index.ts",
   "dependencies": {
     "@arena/engine": "workspace:*",
-    "@arena/snake-royale": "workspace:*"
+    "@arena/snake-royale": "workspace:*",
+    "@arena/territory": "workspace:*"
   }
 }

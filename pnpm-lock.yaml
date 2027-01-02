@@ -293,6 +293,12 @@ importers:
         specifier: workspace:*
         version: link:../../packages/engine
 
+  games/territory:
+    dependencies:
+      '@arena/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
+
   packages/engine: {}
 
   packages/games:
@@ -303,6 +309,9 @@ importers:
       '@arena/snake-royale':
         specifier: workspace:*
         version: link:../../games/snake-royale
+      '@arena/territory':
+        specifier: workspace:*
+        version: link:../../games/territory
 
   packages/rating:
     dependencies:
@@ -333,6 +342,9 @@ importers:
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
     devDependencies:
       '@arena/api':
         specifier: workspace:*

@@ -1,6 +1,6 @@
 ---
 title: Make "Run 20" faster by playing matches side by side
-labels: medium, area: web
+labels: Medium, area: web
 ---
 
 **Run 20** plays one match after another in one worker. Most laptops and phones could play several at once.

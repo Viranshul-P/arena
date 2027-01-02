@@ -82,6 +82,15 @@ export interface League {
   owner: string
   rows: Row[]
 }
+export interface CollegeRow {
+  rank: number
+  code: string
+  name: string
+  score: number
+  activePlayers: number
+  totalPlayers: number
+  member: boolean
+}
 
 // ---- The ladder runner ----
 

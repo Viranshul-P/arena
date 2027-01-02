@@ -1,9 +1,10 @@
 import { hashBot } from '@arena/engine'
 import { Hono } from 'hono'
-import { currentUser, devLoginAllowed, requireUser } from './auth.ts'
+import { clearSession, currentUser, devLoginAllowed, requireUser } from './auth.ts'
+import { createCollegeRoutes } from './colleges.ts'
 import { DAY, GAME, Problem, type App, type Env } from './env.ts'
 import { latestSeason, rank } from './tables.ts'
-import type { League, Me, Row, Strike } from './types.ts'
+import type { League, Me, Row, SnapshotEntrant, Strike } from './types.ts'
 
 export const SUBMISSIONS_A_DAY = 5
 export const MAX_CODE_BYTES = 100 * 1024
@@ -14,6 +15,7 @@ const STRIKES_SHOWN = 20
 const today = () => Math.floor(Date.now() / DAY) * DAY
 
 export const players = new Hono<App>()
+players.route('/', createCollegeRoutes())
 
 players.get('/me', async (c) => {
   const user = await currentUser(c)
@@ -32,6 +34,98 @@ players.get('/me', async (c) => {
     submissionsLeft: SUBMISSIONS_A_DAY - (row?.used ?? 0),
     current: row?.current ?? null,
   })
+})
+
+/** Hashes still referenced by open rounds, keyed as "<userId>/<hash>". */
+async function openRoundHashes(env: Env, userId?: number): Promise<Set<string>> {
+  const { results } = await env.DB.prepare('SELECT snapshot FROM rounds WHERE digest IS NULL').all<{ snapshot: string }>()
+  const keep = new Set<string>()
+  for (const row of results) {
+    const entrants = JSON.parse(row.snapshot) as SnapshotEntrant[]
+    for (const e of entrants) {
+      if (!e.house && e.hash && (userId === undefined || e.id === userId)) {
+        keep.add(`${e.id}/${e.hash}`)
+      }
+    }
+  }
+  return keep
+}
+
+async function removeUserCode(env: Env, userId: number, keepHashes: Set<string>): Promise<void> {
+  const { results: versions } = await env.DB.prepare('SELECT id, hash FROM versions WHERE user_id = ?')
+    .bind(userId)
+    .all<{ id: number; hash: string }>()
+  const prefix = `code/${userId}/`
+  const keys = new Set<string>(versions.filter((v) => !keepHashes.has(v.hash)).map((v) => `${prefix}${v.hash}`))
+  // Listing the prefix also catches orphaned files left behind when a submit hit the daily limit.
+  let cursor: string | undefined
+  do {
+    const listed = await env.FILES.list({ prefix, ...(cursor ? { cursor } : {}) })
+    for (const obj of listed.objects) {
+      if (!keepHashes.has(obj.key.slice(prefix.length))) keys.add(obj.key)
+    }
+    cursor = listed.truncated ? listed.cursor : undefined
+  } while (cursor)
+  const list = [...keys]
+  for (let i = 0; i < list.length; i += 1000) {
+    await env.FILES.delete(list.slice(i, i + 1000))
+  }
+  const dropIds = versions.filter((v) => !keepHashes.has(v.hash)).map((v) => v.id)
+  for (let i = 0; i < dropIds.length; i += 50) {
+    const chunk = dropIds.slice(i, i + 50)
+    await env.DB.prepare(`DELETE FROM versions WHERE id IN (${chunk.map(() => '?').join(',')})`)
+      .bind(...chunk)
+      .run()
+  }
+}
+
+function hashesForUser(all: Set<string>, userId: number): Set<string> {
+  const prefix = `${userId}/`
+  const keep = new Set<string>()
+  for (const entry of all) {
+    if (entry.startsWith(prefix)) keep.add(entry.slice(prefix.length))
+  }
+  return keep
+}
+
+/** Deletes bot code that deleted accounts kept around while an open round still needed it. */
+export async function cleanupDeletedCode(env: Env): Promise<void> {
+  const { results } = await env.DB.prepare(
+    "SELECT DISTINCT v.user_id FROM versions v JOIN users u ON u.id = v.user_id WHERE u.kind = 'deleted'",
+  ).all<{ user_id: number }>()
+  if (results.length === 0) return
+  const keep = await openRoundHashes(env)
+  for (const { user_id } of results) {
+    await removeUserCode(env, user_id, hashesForUser(keep, user_id))
+  }
+}
+
+players.post('/me/delete', async (c) => {
+  const user = await requireUser(c)
+  const { name } = await c.req.json<{ name?: unknown }>()
+  if (typeof name !== 'string' || name !== user.name) {
+    throw new Problem(400, `Type ${user.name} to confirm deleting your account`)
+  }
+  // Keep the user row so past matches still resolve to "Deleted player"; clear all sign-in identifiers.
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      "UPDATE users SET kind = 'deleted', github_id = NULL, login = ?2, name = 'Deleted player' WHERE id = ?1",
+    ).bind(user.id, `deleted.${user.id}`),
+    c.env.DB.prepare('DELETE FROM league_members WHERE user_id = ?').bind(user.id),
+    c.env.DB.prepare('DELETE FROM college_verifications WHERE user_id = ?').bind(user.id),
+    c.env.DB.prepare(
+      `UPDATE leagues SET owner_id = (SELECT user_id FROM league_members WHERE league_id = leagues.id ORDER BY user_id LIMIT 1)
+       WHERE owner_id = ?1 AND EXISTS (SELECT 1 FROM league_members WHERE league_id = leagues.id)`,
+    ).bind(user.id),
+    c.env.DB.prepare('DELETE FROM leagues WHERE owner_id = ?').bind(user.id),
+    c.env.DB.prepare('DELETE FROM ratings WHERE user_id = ?').bind(user.id),
+    c.env.DB.prepare('DELETE FROM history WHERE user_id = ?').bind(user.id),
+    c.env.DB.prepare('DELETE FROM strikes WHERE user_id = ?').bind(user.id),
+  ])
+  const keep = await openRoundHashes(c.env, user.id)
+  await removeUserCode(c.env, user.id, hashesForUser(keep, user.id))
+  clearSession(c)
+  return c.json({ ok: true })
 })
 
 /** Why the signed-in player's bot got strikes lately. There is no way to ask for anyone else's. */
@@ -98,7 +192,7 @@ players.post('/leagues', async (c) => {
       `INSERT INTO leagues (code, name, owner_id, created_at) SELECT ?1, ?2, ?3, ?4
        WHERE (SELECT COUNT(*) FROM leagues WHERE owner_id = ?3) < ${LEAGUES_EACH}`,
     ).bind(code, name.trim(), user.id, Date.now()),
-    c.env.DB.prepare('INSERT INTO league_members SELECT id, owner_id FROM leagues WHERE code = ?').bind(code),
+    c.env.DB.prepare('INSERT INTO league_members (league_id, user_id) SELECT id, owner_id FROM leagues WHERE code = ?').bind(code),
   ])
   if (made!.meta.changes === 0) throw new Problem(429, `You can start at most ${LEAGUES_EACH} leagues`)
   return c.json({ code })
@@ -106,10 +200,10 @@ players.post('/leagues', async (c) => {
 
 async function findLeague(env: Env, code: string) {
   const league = await env.DB.prepare(
-    'SELECT l.id, l.code, l.name, u.name AS owner FROM leagues l JOIN users u ON u.id = l.owner_id WHERE l.code = ?',
+    'SELECT l.id, l.code, l.name, l.kind, u.name AS owner FROM leagues l JOIN users u ON u.id = l.owner_id WHERE l.code = ?',
   )
     .bind(code)
-    .first<{ id: number; code: string; name: string; owner: string }>()
+    .first<{ id: number; code: string; name: string; kind: string; owner: string }>()
   if (!league) throw new Problem(404, 'That league does not exist. Check the invite link')
   return league
 }
@@ -138,8 +232,11 @@ players.get('/leagues/:code', async (c) => {
 players.post('/leagues/:code/join', async (c) => {
   const user = await requireUser(c)
   const league = await findLeague(c.env, c.req.param('code'))
+  if (league.kind === 'college') {
+    throw new Problem(403, 'College leagues require academic email verification')
+  }
   const members = 'SELECT COUNT(*) FROM league_members WHERE league_id = ?1'
-  await c.env.DB.prepare(`INSERT OR IGNORE INTO league_members SELECT ?1, ?2 WHERE (${members}) < ${LEAGUE_SIZE}`)
+  await c.env.DB.prepare(`INSERT OR IGNORE INTO league_members (league_id, user_id) SELECT ?1, ?2 WHERE (${members}) < ${LEAGUE_SIZE}`)
     .bind(league.id, user.id)
     .run()
   const joined = await c.env.DB.prepare('SELECT 1 FROM league_members WHERE league_id = ? AND user_id = ?')

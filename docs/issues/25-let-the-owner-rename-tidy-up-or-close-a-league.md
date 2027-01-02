@@ -1,6 +1,6 @@
 ---
 title: Let the owner rename, tidy up or close a league
-labels: medium, area: api
+labels: Medium, area: api
 ---
 
 Whoever starts a league cannot fix a typo in its name, remove someone, or close it. The owner can even leave, and the league stays behind with nobody in charge.

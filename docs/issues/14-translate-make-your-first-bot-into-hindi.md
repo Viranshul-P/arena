@@ -1,6 +1,6 @@
 ---
 title: Translate "Make your first bot" into Hindi
-labels: easy, area: docs, good first issue
+labels: Easy, area: docs, good first issue
 ---
 
 Many students are more comfortable reading Hindi. The first guide matters most.

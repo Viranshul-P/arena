@@ -1,6 +1,6 @@
 ---
 title: Show which map is being played
-labels: easy, area: web, good first issue
+labels: Easy, area: web, good first issue
 ---
 
 Every match picks a map, and its name is in the match state as `map`. The page does not show it, so you cannot say "my snake is bad at pillars".

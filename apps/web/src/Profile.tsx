@@ -95,6 +95,7 @@ export function ProfilePage({ login }: { login: string }) {
             </ul>
           </section>
         )}
+        {mine && <DeleteAccount name={data.name} />}
       </div>
       {data.bestWin && (
         <aside>
@@ -110,6 +111,72 @@ export function ProfilePage({ login }: { login: string }) {
         </aside>
       )}
     </main>
+  )
+}
+
+/** Only shown on your own profile. Requires typing your name before deleting. */
+function DeleteAccount({ name }: { name: string }) {
+  const [open, setOpen] = useState(false)
+  const [typed, setTyped] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  return (
+    <section className="delete-account">
+      <h2>Delete account</h2>
+      <p>
+        Removes your sign-in, bot code, league places and GitHub ID. Past matches stay for the other players, shown as
+        Deleted player. Leagues you own go to the earliest remaining member, or are deleted if you are alone. If a round
+        is already open, your bot code is removed when it finishes.
+      </p>
+      {!open ? (
+        <button className="plain" onClick={() => setOpen(true)}>
+          Delete account
+        </button>
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (typed !== name || busy) return
+            setBusy(true)
+            setError(null)
+            api('/me/delete', { name: typed }).then(
+              () => location.assign('/'),
+              (err) => {
+                setError(messageOf(err))
+                setBusy(false)
+              },
+            )
+          }}
+        >
+          <label>
+            Type <b>{name}</b> to confirm
+            <input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" required />
+          </label>
+          <div className="bar">
+            <button className="tile primary" type="submit" disabled={typed !== name || busy}>
+              {busy ? 'Deleting…' : 'Delete my account'}
+            </button>
+            <button
+              className="plain"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setOpen(false)
+                setTyped('')
+                setError(null)
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+          {error && (
+            <p className="problem" role="alert">
+              {error}.
+            </p>
+          )}
+        </form>
+      )}
+    </section>
   )
 }
 

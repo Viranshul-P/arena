@@ -17,7 +17,8 @@
     "@arena/rating": "workspace:*",
     "@arena/sandbox": "workspace:*",
     "@arena/snake-royale": "workspace:*",
-    "tsx": "^4.23.16"
+    "tsx": "^4.23.16",
+    "typescript": "~6.0.3"
   },
   "devDependencies": {
     "@arena/api": "workspace:*"

@@ -1,6 +1,6 @@
 ---
 title: Test the sentences about how a snake died
-labels: easy, area: game, good first issue
+labels: Easy, area: game, good first issue
 ---
 
 `describeDeath` writes lines such as "You ran into Glutton". It has no tests, and grammar bugs were found there before.

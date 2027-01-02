@@ -1,12 +1,19 @@
-import { useEffect, useRef, useState } from 'react'
-import { describeDeath, type State } from '@arena/snake-royale'
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
+import { describeDeath, snakeRoyale, type State } from '@arena/snake-royale'
 import { drawMatch, OUTRO, SEATS } from '@arena/snake-royale/renderer'
 
 const TURN_MS = 150
 const SPEEDS = [0.5, 1, 2, 4]
 export const lessMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
+export interface PlayerHandle {
+  jump: (turn: number) => void
+}
+
 interface Props {
+  ref?: Ref<PlayerHandle>
+  /** Only practice matches know seat zero belongs to the current player. */
+  ownBotObservation?: boolean
   states: State[]
   names: string[]
   /** Hides the controls, for the landing page. */
@@ -15,7 +22,7 @@ interface Props {
 }
 
 /** Plays a match on a canvas. Give it a new key for each match. */
-export function Player({ states, names, bare = false, onEnd }: Props) {
+export function Player({ states, names, bare = false, onEnd, ref, ownBotObservation = false }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const position = useRef(0)
   const paint = useRef(() => {})
@@ -23,6 +30,7 @@ export function Player({ states, names, bare = false, onEnd }: Props) {
   const [turn, setTurn] = useState(0)
   const [playing, setPlaying] = useState(() => states.length > 1 && !lessMotion())
   const [speed, setSpeed] = useState(1)
+  const [showObservation, setShowObservation] = useState(false)
   const last = states.length - 1
   const end = last + OUTRO
 
@@ -73,6 +81,13 @@ export function Player({ states, names, bare = false, onEnd }: Props) {
     setTurn(to)
     paint.current()
   }
+  useImperativeHandle(ref, () => ({
+    jump(to) {
+      setPlaying(false)
+      seek(Math.max(0, Math.min(last, to)))
+    },
+  }))
+
   function togglePlay() {
     if (!playing && position.current >= last) seek(0)
     setPlaying(!playing)
@@ -124,6 +139,12 @@ export function Player({ states, names, bare = false, onEnd }: Props) {
         {latest ? describeDeath(latest.id, latest, names) : `Turn ${turn}`}
         {latest && <span>turn {latest.turn}</span>}
       </p>
+      {ownBotObservation && (
+        <details className="observation" onToggle={(e) => setShowObservation(e.currentTarget.open)}>
+          <summary>Your bot's observation</summary>
+          {showObservation && <pre>{JSON.stringify(snakeRoyale.observe(now, 0), null, 2)}</pre>}
+        </details>
+      )}
       <ol className="snakes">
         {now.snakes.map((snake, id) => (
           <li key={id} className={snake.death ? 'out' : ''}>

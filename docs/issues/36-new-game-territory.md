@@ -1,6 +1,6 @@
 ---
 title: New game: Territory
-labels: hard, area: game
+labels: Hard, area: game
 ---
 
 Walk out, draw a line, come home, and everything inside is yours. Get cut off and you lose the trail. Easy to understand and tense to watch.

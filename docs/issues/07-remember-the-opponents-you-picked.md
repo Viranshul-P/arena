@@ -1,6 +1,6 @@
 ---
 title: Remember the opponents you picked
-labels: easy, area: web, good first issue
+labels: Easy, area: web, good first issue
 ---
 
 The play page keeps your code when you reload, but it forgets your three opponents and starts with the default ones again.

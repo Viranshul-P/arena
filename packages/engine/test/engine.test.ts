@@ -57,6 +57,26 @@ test('a replay plays back to the same states, and tampering is caught', () => {
   expect(() => parseReplay('null', counting)).toThrow(/not an Arena replay/)
 })
 
+test('a setup value is recorded, handed back to init, and checked', () => {
+  const picked: Game<State, number, { turn: number }> = {
+    ...counting,
+    setup: () => 'ten',
+    init: (seed, setup) => {
+      if (setup !== 'ten') throw new Error('unknown setup')
+      return counting.init(seed + 10)
+    },
+  }
+  const { replay } = runMatch(picked, 7, [good, good])
+  expect(replay.setup).toBe('ten')
+  expect(playReplay(picked, parseReplay(JSON.stringify(replay), picked) as typeof replay)).toHaveLength(6)
+  expect(() => playReplay(picked, { ...replay, setup: 'eleven' })).toThrow(/unknown setup/)
+  expect(() => playReplay(counting, replay)).toThrow(/does not use one/)
+  for (const setup of [null, 10, true, [], {}, 'x'.repeat(101)]) {
+    expect(() => parseReplay(JSON.stringify({ ...replay, setup }), picked), JSON.stringify(setup)).toThrow(/not an Arena replay/)
+  }
+  expect(runMatch(counting, 7, [good, good]).replay).not.toHaveProperty('setup')
+})
+
 test('bad replies get a safe move, and the third strike disqualifies', () => {
   let asked = 0
   const broken = bot(() => (asked++ === 0 ? { error: 'boom' } : { action: 'nope' }))

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { hashBot } from '@arena/engine'
 import { describeDeath, houseBots, snakeRoyale, type HouseBotId } from '@arena/snake-royale'
 import starter from '@arena/snake-royale/bots/starter.js?raw'
 import type { BotSource } from '@arena/sandbox'
@@ -6,7 +7,7 @@ import { api, messageOf, useMe } from './api.ts'
 import { houseBot, randomSeed, runMatch, type Match } from './arena.ts'
 import { makeChallenge, readChallenge } from './challenge.ts'
 import { shareLink } from './share.ts'
-import { Player } from './Player.tsx'
+import { Player, type PlayerHandle } from './Player.tsx'
 import { read, write } from './storage.ts'
 
 const Editor = lazy(() => import('./Editor.tsx'))
@@ -43,6 +44,7 @@ function verdict({ replay: { result } }: Match, challenger: BotSource | null): s
 }
 
 export function Play() {
+  const player = useRef<PlayerHandle>(null)
   const { me, refresh } = useMe()
   const [challenger, setChallenger] = useState<BotSource | null>(null)
   const [ready, setReady] = useState(() => !location.hash.startsWith('#c='))
@@ -55,6 +57,7 @@ export function Play() {
     new URLSearchParams(location.search).get('signin') === 'failed' ? 'GitHub sign-in did not finish. Try again' : null,
   )
   const [record, setRecord] = useState<string | null>(null)
+  const [codeHash, setCodeHash] = useState<string | null>(null)
   const [done, setDone] = useState<Goal[]>(() => read<Goal[]>('goals', []))
   // Phones get a plain text box. Monaco is several megabytes and does not support touch keyboards.
   const [small] = useState(() => matchMedia('(max-width: 900px), (pointer: coarse)').matches)
@@ -142,6 +145,16 @@ export function Play() {
     setBusy(null)
   }
 
+  useEffect(() => {
+    let active = true
+    void hashBot(code).then((hash) => {
+      if (active) setCodeHash(hash)
+    })
+    return () => {
+      active = false
+    }
+  }, [code])
+
   const runRef = useRef(run)
   useEffect(() => {
     runRef.current = run
@@ -205,6 +218,11 @@ export function Play() {
             Start over
           </button>
         </div>
+        {me?.user && me.current && codeHash && (
+          <p className="small" role="status">
+            {codeHash === me.current ? 'This version is on the ladder' : 'Changed since you submitted'}
+          </p>
+        )}
         {small ? (
           <textarea
             value={code}
@@ -228,7 +246,7 @@ export function Play() {
         <p className="cause">
           {!error && !busy && !record && finished && myDeath && `${describeDeath(0, myDeath, match!.names)} on turn ${myDeath.turn}`}
         </p>
-        {match && <Player key={match.replay.hashes.at(-1)! + match.replay.seed + match.replay.bots[0]!.hash} {...match} onEnd={onEnd} />}
+        {match && <Player key={match.replay.hashes.at(-1)! + match.replay.seed + match.replay.bots[0]!.hash} {...match} ref={player} ownBotObservation onEnd={onEnd} />}
 
         {(mine.length > 0 || logs.length > 0) && (
           <div className="messages">
@@ -236,13 +254,13 @@ export function Play() {
             <ul>
               {mine.map((s) => (
                 <li key={`s${s.turn}`} className="strike">
-                  <b>Turn {s.turn}</b> {s.reason}
+                  <button className="tile" onClick={() => player.current?.jump(s.turn)}>Turn {s.turn}</button> {s.reason}
                   {s.disqualified ? '. Third strike, so your snake is out.' : ''}
                 </li>
               ))}
               {logs.slice(0, 200).map((l, i) => (
                 <li key={i}>
-                  <b>Turn {l.turn}</b> {l.text}
+                  <button className="tile" onClick={() => player.current?.jump(l.turn)}>Turn {l.turn}</button> {l.text}
                 </li>
               ))}
             </ul>

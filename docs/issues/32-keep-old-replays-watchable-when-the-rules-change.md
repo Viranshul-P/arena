@@ -1,6 +1,6 @@
 ---
 title: Keep old replays watchable when the rules change
-labels: hard, area: engine
+labels: Hard, area: engine
 ---
 
 A replay only plays on the exact rules that made it. Each new map changes the version, and then every older replay, including people's shared best wins, stops with an error. This has to be solved before the first public season.

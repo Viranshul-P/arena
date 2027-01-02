@@ -87,12 +87,23 @@ test('a beginner can follow the TRY THIS comment in the editor', async ({ page }
 })
 
 test('replay files open, and edited ones are refused', async ({ page }) => {
+  await page.route('**/api/me', (route) => route.fulfill({ json: { user: null, github: false, dev: true, submissionsLeft: 5, current: null } }))
   await play(page)
+  await expect(page.getByText("Your bot's observation", { exact: true })).toBeVisible()
   const file = await saveReplay(page)
   const replay = JSON.parse(readFileSync(file, 'utf8'))
   await page.goto('/replay')
   await page.getByLabel('Open replay file').setInputFiles(file)
   await expect(page.getByRole('slider', { name: 'Turn' })).toBeVisible()
+  await expect(page.locator('.observation')).toHaveCount(0)
+  // The first seat in an imported replay need not belong to the viewer.
+  replay.bots[0].name = 'Another player'
+  await page.getByLabel('Open replay file').setInputFiles({
+    name: 'another-player.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(replay)),
+  })
+  await expect(page.locator('.snakes').getByText('Another player', { exact: true })).toBeVisible()
+  await expect(page.getByText("Your bot's observation", { exact: true })).toHaveCount(0)
+  await expect(page.locator('.observation')).toHaveCount(0)
   replay.result.places.reverse()
   replay.hashes[3] = '0'
   await page
@@ -141,4 +152,94 @@ test('invalid saved opponents fall back to defaults', async ({ page }) => {
   await expect(page.getByLabel('Opponent 1')).toHaveValue('random')
   await expect(page.getByLabel('Opponent 2')).toHaveValue('flood')
   await expect(page.getByLabel('Opponent 3')).toHaveValue('greedy')
+})
+
+test('ladder status follows code edits and submissions', async ({ page }) => {
+  const code = loadBot('flood').code
+  const { createHash } = await import('node:crypto')
+  const hash = (source: string) => createHash('sha256').update(source).digest('hex')
+  let current = hash(code)
+
+  await page.route('**/api/me', (route) => route.fulfill({
+    json: {
+      user: { id: 1, login: 'tester', name: 'Tester' },
+      github: false,
+      dev: true,
+      submissionsLeft: 5,
+      current,
+    },
+  }))
+
+  await page.route('**/api/submissions', (route) => {
+    current = hash(route.request().postDataJSON().code)
+    return route.fulfill({ json: { hash: current } })
+  })
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await play(page, code)
+
+  const editor = page.getByLabel('Your bot code')
+  const same = page.getByText('This version is on the ladder', { exact: true })
+  const changed = page.getByText('Changed since you submitted', { exact: true })
+
+  await expect(same).toBeVisible()
+  await editor.fill(code + '\n// edited')
+  await expect(changed).toBeVisible()
+  await editor.fill(code)
+  await expect(same).toBeVisible()
+  await editor.fill(code + '\n// new version')
+  await expect(changed).toBeVisible()
+  await page.getByRole('button', { name: 'Submit to ladder' }).click()
+  await expect(same).toBeVisible()
+})
+
+for (const signedIn of [false, true]) {
+  test(`ladder status is hidden without a submission (signed in: ${signedIn})`, async ({ page }) => {
+    await page.route('**/api/me', (route) => route.fulfill({
+      json: {
+        user: signedIn ? { id: 1, login: 'tester', name: 'Tester' } : null,
+        github: false,
+        dev: true,
+        submissionsLeft: 5,
+        current: null,
+      },
+    }))
+
+    await play(page)
+    await expect(page.getByText('This version is on the ladder')).toHaveCount(0)
+    await expect(page.getByText('Changed since you submitted')).toHaveCount(0)
+  })
+}
+
+test('messages jump to a paused turn, including after the match ends @phone', async ({ page }) => {
+  await page.route('**/api/me', (route) => route.fulfill({ json: { user: null, github: false, dev: true, submissionsLeft: 5, current: null } }))
+  await play(page, 'function act(o) { console.log("at " + o.turn); return "invalid" }')
+  const slider = page.getByRole('slider', { name: 'Turn' })
+  const observation = page.locator('.observation')
+  await expect(observation.locator('pre')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Turn 1', exact: true }).first().click()
+  await expect(slider).toHaveValue('1')
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+  await observation.locator('summary').click()
+  await expect(observation.locator('pre')).toContainText('"turn": 1')
+  await expect(observation.locator('pre')).toContainText('"you": 0')
+  await observation.locator('summary').click()
+  await expect(observation.locator('pre')).toHaveCount(0)
+
+  await slider.fill(await slider.getAttribute('max') ?? '0')
+  await observation.locator('summary').click()
+  await expect(observation.locator('pre')).toHaveText('null')
+  await observation.locator('summary').click()
+  await page.getByRole('button', { name: 'Speed 1 times. Change speed' }).click()
+  await page.getByRole('button', { name: 'Speed 2 times. Change speed' }).click()
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(page.locator('.verdict')).toContainText(/place|won/)
+  // Repeating the same target must still seek after playback has moved on.
+  await page.getByRole('button', { name: 'Turn 1', exact: true }).last().click()
+  await expect(slider).toHaveValue('1')
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+  await observation.locator('summary').click()
+  await expect(observation.locator('pre')).toContainText('"turn": 1')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  await page.screenshot({ path: 'test-results/jump-to-turn-phone.png', fullPage: true })
 })

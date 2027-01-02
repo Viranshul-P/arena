@@ -1,6 +1,6 @@
 ---
 title: Show how much of its thinking time a bot used
-labels: medium, area: sandbox
+labels: Medium, area: sandbox
 ---
 
 "Took too long" comes as a surprise. Players cannot see that their bot was at 90% of its limit ten turns earlier.

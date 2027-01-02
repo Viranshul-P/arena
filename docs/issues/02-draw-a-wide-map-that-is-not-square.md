@@ -1,6 +1,6 @@
 ---
 title: Draw a wide map that is not square
-labels: easy, area: game, good first issue
+labels: Easy, area: game, good first issue
 ---
 
 All maps are 17 by 17. The rules and the renderer accept any rectangle, but nobody has drawn one yet.
@@ -8,11 +8,12 @@ All maps are 17 by 17. The rules and the renderer accept any rectangle, but nobo
 ## What to do
 
 1. Add a map called `canal`, 21 tiles wide and 13 high, with a few walls that split it into lanes.
-2. Raise `version` in `rules.ts` (for example 1.0.0 to 1.1.0), because old replays play differently with a new map in the list. Then run `pnpm vitest run packages/runner -u`, which updates one hash in `packages/runner/test/match.test.ts`. If another map was merged first, just raise the number again.
+2. Do not change `version` in `rules.ts`. Run `pnpm test`: it fails once and prints one line for your new map. Add that line to `recorded` in `games/snake-royale/test/replays.test.ts`.
 
 ## Where
 
 - `games/snake-royale/src/maps.ts`
+- `games/snake-royale/test/replays.test.ts` (one line)
 
 ## Done when
 

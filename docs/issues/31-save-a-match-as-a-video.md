@@ -1,6 +1,6 @@
 ---
 title: Save a match as a video
-labels: medium, area: web
+labels: Medium, area: web
 ---
 
 People share videos, not links. A clip of a win would bring new players.
