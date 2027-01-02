@@ -1,6 +1,10 @@
+import { rules } from '@arena/games'
 import { openPlatform } from '../scripts/platform.ts'
+import { createApp } from '../src/app.ts'
 
-export const platform = await openPlatform(true)
+/** A second game that only the tests know. The site's own list does not have it. */
+export const TEST_GAME = 'low-bid'
+export const platform = await openPlatform(true, { app: createApp([...rules.map((g) => g.id), TEST_GAME]) })
 export const { env, request, ladder } = platform
 
 export type Session = (path: string, body?: unknown, headers?: Record<string, string>) => Promise<Response>

@@ -2,10 +2,11 @@ import { hashBot } from '@arena/engine'
 import { Hono } from 'hono'
 import { clearSession, currentUser, devLoginAllowed, requireUser } from './auth.ts'
 import { createCollegeRoutes } from './colleges.ts'
-import { DAY, GAME, Problem, type App, type Env } from './env.ts'
+import { DAY, gameOf, Problem, type App, type Env } from './env.ts'
 import { latestSeason, rank } from './tables.ts'
 import type { League, Me, Row, SnapshotEntrant, Strike } from './types.ts'
 
+/** For each game, because each game has its own ranked bot. */
 export const SUBMISSIONS_A_DAY = 5
 export const MAX_CODE_BYTES = 100 * 1024
 const LEAGUES_EACH = 10
@@ -18,14 +19,15 @@ export const players = new Hono<App>()
 players.route('/', createCollegeRoutes())
 
 players.get('/me', async (c) => {
+  const game = gameOf(c, c.req.query('game'))
   const user = await currentUser(c)
   const row =
     user &&
     (await c.env.DB.prepare(
-      `SELECT (SELECT COUNT(*) FROM versions WHERE user_id = ?1 AND created_at >= ?2) AS used,
+      `SELECT (SELECT COUNT(*) FROM versions WHERE user_id = ?1 AND game = ?3 AND created_at >= ?2) AS used,
               (SELECT hash FROM versions WHERE user_id = ?1 AND game = ?3 ORDER BY id DESC LIMIT 1) AS current`,
     )
-      .bind(user.id, today(), GAME)
+      .bind(user.id, today(), game)
       .first<{ used: number; current: string | null }>())
   return c.json<Me>({
     user,
@@ -131,31 +133,33 @@ players.post('/me/delete', async (c) => {
 /** Why the signed-in player's bot got strikes lately. There is no way to ask for anyone else's. */
 players.get('/me/strikes', async (c) => {
   const user = await requireUser(c)
+  const game = gameOf(c, c.req.query('game'))
   const { results } = await c.env.DB.prepare(
-    `SELECT match_id AS "match", turn, reason, disqualified FROM strikes WHERE user_id = ?
-     ORDER BY match_id DESC, turn LIMIT ${STRIKES_SHOWN}`,
+    `SELECT s.match_id AS "match", s.turn, s.reason, s.disqualified
+     FROM strikes s JOIN matches m ON m.id = s.match_id JOIN rounds r ON r.id = m.round_id
+     WHERE s.user_id = ? AND r.game = ? ORDER BY s.match_id DESC, s.turn LIMIT ${STRIKES_SHOWN}`,
   )
-    .bind(user.id)
+    .bind(user.id, game)
     .all<Omit<Strike, 'disqualified'> & { disqualified: number }>()
   c.header('Cache-Control', 'private, no-store')
   return c.json<Strike[]>(results.map((s) => ({ ...s, disqualified: s.disqualified === 1 })))
 })
 
-/** Saves code as the player's new ranked version. Shared with the local seed command. */
-export async function submit(env: Env, userId: number, code: string): Promise<void> {
+/** Saves code as the player's new ranked version in one game. Shared with the local seed command. */
+export async function submit(env: Env, userId: number, game: string, code: string): Promise<void> {
   if (new TextEncoder().encode(code).length > MAX_CODE_BYTES) throw new Problem(413, 'Bots can be at most 100 KB')
   const hash = await hashBot(code)
   const current = await env.DB.prepare('SELECT hash FROM versions WHERE user_id = ? AND game = ? ORDER BY id DESC LIMIT 1')
-    .bind(userId, GAME)
+    .bind(userId, game)
     .first<{ hash: string }>()
   if (current?.hash === hash) throw new Problem(409, 'This exact code is already your ranked bot')
   await env.FILES.put(`code/${userId}/${hash}`, code)
   // Counting and saving in one statement, so two quick clicks cannot both take the last slot.
   const saved = await env.DB.prepare(
     `INSERT INTO versions (user_id, game, hash, created_at) SELECT ?1, ?2, ?3, ?4
-     WHERE (SELECT COUNT(*) FROM versions WHERE user_id = ?1 AND created_at >= ?5) < ${SUBMISSIONS_A_DAY}`,
+     WHERE (SELECT COUNT(*) FROM versions WHERE user_id = ?1 AND game = ?2 AND created_at >= ?5) < ${SUBMISSIONS_A_DAY}`,
   )
-    .bind(userId, GAME, hash, Date.now(), today())
+    .bind(userId, game, hash, Date.now(), today())
     .run()
   if (saved.meta.changes === 0) {
     throw new Problem(429, `You have used all ${SUBMISSIONS_A_DAY} submissions for today. They reset at midnight UTC`)
@@ -164,9 +168,9 @@ export async function submit(env: Env, userId: number, code: string): Promise<vo
 
 players.post('/submissions', async (c) => {
   const user = await requireUser(c)
-  const { code } = await c.req.json<{ code?: unknown }>()
+  const { code, game } = await c.req.json<{ code?: unknown; game?: unknown }>()
   if (typeof code !== 'string' || code.trim() === '') throw new Problem(400, 'There is no code to submit')
-  await submit(c.env, user.id, code)
+  await submit(c.env, user.id, gameOf(c, game), code)
   return c.json({ ok: true })
 })
 
@@ -209,9 +213,10 @@ async function findLeague(env: Env, code: string) {
 }
 
 players.get('/leagues/:code', async (c) => {
+  const game = gameOf(c, c.req.query('game'))
   const { id, code, name, owner } = await findLeague(c.env, c.req.param('code'))
   const user = await currentUser(c)
-  const season = await latestSeason(c.env)
+  const season = await latestSeason(c.env, game)
   const { results } = await c.env.DB.prepare(
     `SELECT u.id, u.login, u.name, u.kind, COALESCE(r.points, 0) AS points, COALESCE(r.played, 0) AS played, COALESCE(r.wins, 0) AS wins
      FROM league_members m JOIN users u ON u.id = m.user_id

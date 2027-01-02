@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { getPlatformProxy } from 'wrangler'
 import type { Env } from '../src/env.ts'
-import app from '../src/index.ts'
+import site from '../src/index.ts'
 import type { LadderApi } from '@arena/runner/ladder'
 
 export const root = fileURLToPath(new URL('..', import.meta.url))
@@ -27,21 +27,27 @@ export function migrateLocal(): void {
   })
 }
 
-/** The real API with a local database. In memory gives tests a fresh one each time. */
-export async function openPlatform(inMemory: boolean) {
+const folder = join(root, 'migrations')
+export const migrations = readdirSync(folder).sort()
+
+/** Runs one migration on a database in memory. */
+export async function migrate(env: Env, file: string): Promise<void> {
+  const sql = readFileSync(join(folder, file), 'utf8').replace(/^\s*--.*$/gm, '')
+  await env.DB.batch(sql.split(/;\s*$/m).filter((s) => s.trim()).map((s) => env.DB.prepare(s)))
+}
+
+/**
+ * The real API with a local database. In memory gives tests a fresh one each time.
+ * Tests can also choose the app, to add a game, and the migrations, to start from an older database.
+ */
+export async function openPlatform(inMemory: boolean, { app = site, files = migrations } = {}) {
   const platform = await getPlatformProxy<Env>({
     configPath: join(root, 'wrangler.jsonc'),
     persist: inMemory ? false : { path: join(state, 'v3') },
     remoteBindings: false,
   })
   const env: Env = { ...platform.env, ...LOCAL_VARS }
-  if (inMemory) {
-    const folder = join(root, 'migrations')
-    for (const file of readdirSync(folder).sort()) {
-      const sql = readFileSync(join(folder, file), 'utf8').replace(/^\s*--.*$/gm, '')
-      await env.DB.batch(sql.split(/;\s*$/m).filter((s) => s.trim()).map((s) => env.DB.prepare(s)))
-    }
-  }
+  if (inMemory) for (const file of files) await migrate(env, file)
   const request = async (path: string, init?: RequestInit) => app.fetch(new Request(`http://localhost${path}`, init), env)
   const ladder: LadderApi = (path, init) =>
     request(path, { ...init, headers: { Authorization: `Bearer ${env.LADDER_TOKEN}` } })

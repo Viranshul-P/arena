@@ -1,7 +1,7 @@
 /** Made-up entrants for local development. They are marked as samples everywhere and never exist in production. */
 import type { D1Database } from '@cloudflare/workers-types'
 import { loadBot } from '@arena/runner'
-import type { Env } from '../src/env.ts'
+import { DEFAULT_GAME, type Env } from '../src/env.ts'
 import { submit } from '../src/players.ts'
 
 function swap(code: string, ...pairs: [string, string][]): string {
@@ -34,6 +34,6 @@ export async function addSamples(env: Env): Promise<void> {
       .prepare("INSERT OR IGNORE INTO users (kind, login, name, created_at) VALUES ('sample', ?, ?, ?) RETURNING id")
       .bind(`sample.${i + 1}`, name, Date.now())
       .first<{ id: number }>()
-    if (added) await submit(env, added.id, code)
+    if (added) await submit(env, added.id, DEFAULT_GAME, code)
   }
 }

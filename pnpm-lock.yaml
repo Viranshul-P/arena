@@ -209,6 +209,9 @@ importers:
       '@arena/engine':
         specifier: workspace:*
         version: link:../../packages/engine
+      '@arena/games':
+        specifier: workspace:*
+        version: link:../../packages/games
       '@arena/rating':
         specifier: workspace:*
         version: link:../../packages/rating

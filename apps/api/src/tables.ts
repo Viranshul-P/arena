@@ -1,21 +1,21 @@
 import { Hono } from 'hono'
 import { requireUser } from './auth.ts'
-import { DAY, GAME, Problem, type App, type Env } from './env.ts'
+import { DAY, gameOf, Problem, type App, type Env } from './env.ts'
 import type { Climber, LatestRound, Leaderboard, MatchSummary, Profile, Row, Season } from './types.ts'
 
 const TOP = 100
 const AROUND = 5
 
-/** The running season, or the last one until the next begins. */
-export function latestSeason(env: Env): Promise<Season | null> {
+/** The running season of a game, or its last one until the next begins. */
+export function latestSeason(env: Env, game: string): Promise<Season | null> {
   return env.DB.prepare('SELECT id, game, starts_at, ends_at FROM seasons WHERE game = ? ORDER BY id DESC LIMIT 1')
-    .bind(GAME)
+    .bind(game)
     .first<Season>()
 }
 
-/** All season numbers, newest first. */
-async function seasonNumbers(env: Env): Promise<number[]> {
-  const { results } = await env.DB.prepare('SELECT id FROM seasons WHERE game = ? ORDER BY id DESC').bind(GAME).all<{ id: number }>()
+/** All season numbers of a game, newest first. */
+async function seasonNumbers(env: Env, game: string): Promise<number[]> {
+  const { results } = await env.DB.prepare('SELECT id FROM seasons WHERE game = ? ORDER BY id DESC').bind(game).all<{ id: number }>()
   return results.map((s) => s.id)
 }
 
@@ -29,13 +29,13 @@ export function rank(rows: Omit<Row, 'rank'>[]): Row[] {
   return ranked
 }
 
-/** The season named in the address, or the latest one. */
-async function chosenSeason(env: Env, wanted: string | undefined): Promise<Season | null> {
-  if (wanted === undefined) return latestSeason(env)
+/** The season of a game named in the address, or its latest one. */
+async function chosenSeason(env: Env, game: string, wanted: string | undefined): Promise<Season | null> {
+  if (wanted === undefined) return latestSeason(env, game)
   // Only whole numbers: SQLite would otherwise happily match "2.0" or " 2" to season 2.
   const season = /^[1-9][0-9]*$/.test(wanted)
     ? await env.DB.prepare('SELECT id, game, starts_at, ends_at FROM seasons WHERE game = ? AND id = ?')
-        .bind(GAME, Number(wanted))
+        .bind(game, Number(wanted))
         .first<Season>()
     : null
   if (!season) throw new Problem(404, 'There is no season with that number')
@@ -95,7 +95,7 @@ tables.get('/rounds/latest', async (c) => {
   const round = await c.env.DB.prepare(
     `SELECT r.id, r.closed_at AS at FROM rounds r JOIN seasons s ON s.id = r.season_id
      WHERE s.game = ? AND r.closed_at IS NOT NULL ORDER BY r.id DESC LIMIT 1`,
-  ).bind(GAME).first<{ id: number; at: number }>()
+  ).bind(gameOf(c, c.req.query('game'))).first<{ id: number; at: number }>()
   c.header('Cache-Control', 'public, max-age=30')
   if (!round) return c.json<LatestRound>({ round: null })
   const [counts, upsets, longest] = await c.env.DB.batch<unknown>([
@@ -128,9 +128,10 @@ tables.get('/rounds/latest', async (c) => {
 })
 
 tables.get('/leaderboard', async (c) => {
-  const season = await chosenSeason(c.env, c.req.query('season'))
+  const game = gameOf(c, c.req.query('game'))
+  const season = await chosenSeason(c.env, game, c.req.query('season'))
   if (!season) return c.json<Leaderboard>({ season: null, seasons: [], updatedAt: null, rows: [] })
-  const seasons = await seasonNumbers(c.env)
+  const seasons = await seasonNumbers(c.env, game)
   const [rows, last] = await c.env.DB.batch<unknown>([
     c.env.DB.prepare(
       `SELECT u.login, u.name, u.kind, r.points, r.played, r.wins FROM ratings r JOIN users u ON u.id = r.user_id
@@ -150,13 +151,13 @@ tables.get('/leaderboard', async (c) => {
 // A separate address, because the ladder above is cached for everyone and this is one player's own.
 tables.get('/leaderboard/me', async (c) => {
   const user = await requireUser(c)
-  const season = await chosenSeason(c.env, c.req.query('season'))
+  const season = await chosenSeason(c.env, gameOf(c, c.req.query('game')), c.req.query('season'))
   c.header('Cache-Control', 'private, no-store')
   return c.json<Row[]>(season ? await around(c.env, season.id, user.id) : [])
 })
 
 tables.get('/climbers', async (c) => {
-  const season = await latestSeason(c.env)
+  const season = await latestSeason(c.env, gameOf(c, c.req.query('game')))
   if (!season) return c.json<Climber[]>([])
   const thisWeek = monday(Date.now())
   const [from, to] = c.req.query('week') === 'last' ? [thisWeek - 7 * DAY, thisWeek] : [thisWeek, Date.now() + 1]
@@ -178,26 +179,28 @@ tables.get('/climbers', async (c) => {
 
 tables.get('/players/:login', async (c) => {
   const { DB } = c.env
+  const game = gameOf(c, c.req.query('game'))
   const user = await DB.prepare("SELECT id, login, name, kind FROM users WHERE login = ? AND kind <> 'deleted'")
     .bind(c.req.param('login'))
     .first<{ id: number } & Pick<Profile, 'login' | 'name' | 'kind'>>()
   if (!user) throw new Problem(404, 'There is no player with that name')
-  const season = await latestSeason(c.env)
+  const season = await latestSeason(c.env, game)
   const seasonId = season?.id ?? 0
   const summary = `SELECT p.match_id AS id, p.place, m.turns, m.void_reason, (
       SELECT json_group_array(json_object('login', u.login, 'name', u.name, 'place', o.place))
       FROM match_players o JOIN users u ON u.id = o.user_id WHERE o.match_id = p.match_id
     ) AS players
-    FROM match_players p JOIN matches m ON m.id = p.match_id`
+    FROM match_players p JOIN matches m ON m.id = p.match_id JOIN rounds r ON r.id = m.round_id
+    WHERE p.user_id = ? AND r.game = ?`
   const [standing, versions, history, matches, best] = await DB.batch<unknown>([
     DB.prepare(
       `SELECT points, played, wins, 1 + (SELECT COUNT(*) FROM ratings o WHERE o.season_id = r.season_id AND o.points > r.points) AS rank
        FROM ratings r WHERE season_id = ? AND user_id = ?`,
     ).bind(seasonId, user.id),
-    DB.prepare('SELECT COUNT(*) AS n FROM versions WHERE user_id = ? AND game = ?').bind(user.id, GAME),
+    DB.prepare('SELECT COUNT(*) AS n FROM versions WHERE user_id = ? AND game = ?').bind(user.id, game),
     DB.prepare('SELECT closed_at AS at, points FROM history WHERE user_id = ? AND season_id = ? ORDER BY round_id').bind(user.id, seasonId),
-    DB.prepare(`${summary} WHERE p.user_id = ? ORDER BY p.match_id DESC LIMIT 12`).bind(user.id),
-    DB.prepare(`${summary} WHERE p.user_id = ? AND p.place = 1 ORDER BY p.rivals DESC, p.match_id DESC LIMIT 1`).bind(user.id),
+    DB.prepare(`${summary} ORDER BY p.match_id DESC LIMIT 12`).bind(user.id, game),
+    DB.prepare(`${summary} AND p.place = 1 ORDER BY p.rivals DESC, p.match_id DESC LIMIT 1`).bind(user.id, game),
   ])
   const parse = (rows: unknown[]) =>
     (rows as (Omit<MatchSummary, 'players'> & { players: string })[]).map((m) => ({

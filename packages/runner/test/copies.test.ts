@@ -15,7 +15,7 @@ function round(players: Record<string, string>): RoundFile {
     id: i + 1, name, house: null, version: i + 1, hash: '', mu: 25, sigma: 8, placement: false,
   }))
   return {
-    round: { id: 1, key: 'test', season: 1, done: false, entrants },
+    round: { id: 1, game: 'snake-royale', key: 'test', season: 1, done: false, entrants },
     code: Object.fromEntries(Object.values(players).map((code, i) => [i + 1, code])),
   }
 }
