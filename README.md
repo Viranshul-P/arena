@@ -47,6 +47,7 @@ It adds eight bots marked "sample data", plays a ranked round and prints the tab
 | Command | What it does |
 | --- | --- |
 | `pnpm match my-bots/snake.js greedy --games 100` | Plays matches in the terminal and prints win rates |
+| `pnpm tournament bots/ --rounds 20` | Plays every `.js` file in a folder as an offline event and prints a table |
 | `pnpm ladder` | Plays a ranked round on your computer and updates the local ladder |
 | `pnpm check` | Types, lint and unit tests |
 | `pnpm e2e` | Builds the site and plays it in Chromium, Firefox and WebKit. Run `pnpm --filter @arena/web exec playwright install` once first |
@@ -65,7 +66,7 @@ It adds eight bots marked "sample data", plays a ranked round and prints the tab
 | `apps/web` | The site |
 | `apps/api` | Sign-in, submissions, leagues, tables and the ladder. One Cloudflare Worker |
 
-[docs/hosting.md](docs/hosting.md) covers the free hosting limits and how the ranked ladder runs.
+[docs/hosting.md](docs/hosting.md) covers the free hosting limits and how the ranked ladder runs. Running an offline event with a folder of bot files? See [docs/tournament.md](docs/tournament.md).
 
 ## The one rule
 

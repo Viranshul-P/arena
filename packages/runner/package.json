@@ -9,7 +9,8 @@
   },
   "scripts": {
     "match": "tsx src/cli.ts",
-    "ladder": "tsx src/ladder-cli.ts"
+    "ladder": "tsx src/ladder-cli.ts",
+    "tournament": "tsx src/tournament.ts"
   },
   "dependencies": {
     "@arena/engine": "workspace:*",
