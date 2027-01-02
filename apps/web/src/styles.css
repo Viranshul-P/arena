@@ -211,6 +211,24 @@ nav a[aria-current] {
   height: 16px;
   flex: none;
 }
+.video-bar {
+  padding: 0.6rem 3% 0;
+}
+.video-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+.video-progress progress {
+  flex: 1 1 8rem;
+  height: 0.75rem;
+  accent-color: var(--ink);
+}
+.video-progress span {
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
 
 .hero {
   display: grid;

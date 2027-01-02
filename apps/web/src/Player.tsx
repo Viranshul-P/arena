@@ -31,12 +31,38 @@ export function Player({ states, names, bare = false, onEnd, ref, ownBotObservat
   const [playing, setPlaying] = useState(() => states.length > 1 && !lessMotion())
   const [speed, setSpeed] = useState(1)
   const [showObservation, setShowObservation] = useState(false)
+  const [canSaveVideo, setCanSaveVideo] = useState(
+    () => typeof VideoEncoder !== 'undefined' && typeof VideoFrame !== 'undefined',
+  )
+  const [videoProgress, setVideoProgress] = useState<number | null>(null)
+  const [videoError, setVideoError] = useState<string | null>(null)
+  const videoAbort = useRef<AbortController | null>(null)
   const last = states.length - 1
   const end = last + OUTRO
 
   useEffect(() => {
     ended.current = onEnd
   }, [onEnd])
+
+  useEffect(() => () => videoAbort.current?.abort(), [])
+
+  useEffect(() => {
+    if (bare || typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') return
+    let live = true
+    Promise.all(
+      ['vp8', 'vp09.00.10.08'].map((codec) =>
+        VideoEncoder.isConfigSupported({ codec, width: 720, height: 720, bitrate: 2_500_000, framerate: 30 }).then(
+          (r) => r.supported === true,
+          () => false,
+        ),
+      ),
+    ).then((results) => {
+      if (live && !results.some(Boolean)) setCanSaveVideo(false)
+    })
+    return () => {
+      live = false
+    }
+  }, [bare])
 
   useEffect(() => {
     const canvas = canvasRef.current!
@@ -91,6 +117,37 @@ export function Player({ states, names, bare = false, onEnd, ref, ownBotObservat
   function togglePlay() {
     if (!playing && position.current >= last) seek(0)
     setPlaying(!playing)
+  }
+
+  async function saveVideo() {
+    const controller = new AbortController()
+    videoAbort.current = controller
+    setVideoError(null)
+    setVideoProgress(0)
+    try {
+      const { exportMatchVideo } = await import('./video.ts')
+      const blob = await exportMatchVideo(states, names, {
+        calm: lessMotion(),
+        signal: controller.signal,
+        onProgress: setVideoProgress,
+      })
+      const url = URL.createObjectURL(blob)
+      Object.assign(document.createElement('a'), { href: url, download: 'arena-match.webm' }).click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) {
+        setVideoError(e instanceof Error ? e.message : 'Could not save the video.')
+      }
+    } finally {
+      if (videoAbort.current === controller) {
+        videoAbort.current = null
+        setVideoProgress(null)
+      }
+    }
+  }
+
+  function cancelVideo() {
+    videoAbort.current?.abort()
   }
 
   const now = states[turn]!
@@ -154,6 +211,28 @@ export function Player({ states, names, bare = false, onEnd, ref, ownBotObservat
           </li>
         ))}
       </ol>
+      {!bare && canSaveVideo && (
+        <div className="video-bar">
+          {videoProgress === null ? (
+            <button className="tile" onClick={() => void saveVideo()}>
+              Save video
+            </button>
+          ) : (
+            <div className="video-progress" role="status" aria-live="polite">
+              <progress value={videoProgress} max={1} aria-label="Saving video" />
+              <span>Saving video… {Math.round(videoProgress * 100)}%</span>
+              <button className="tile" onClick={cancelVideo}>
+                Cancel
+              </button>
+            </div>
+          )}
+          {videoError && (
+            <p className="problem" role="alert">
+              {videoError}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   )
 }

@@ -267,3 +267,22 @@ test('messages jump to a paused turn, including after the match ends @phone', as
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
   await page.screenshot({ path: 'test-results/jump-to-turn-phone.png', fullPage: true })
 })
+
+test('save video downloads a WebM clip and hides when WebCodecs is unavailable', async ({ page }) => {
+  await play(page)
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Save video' }).click(),
+  ])
+  expect(download.suggestedFilename()).toBe('arena-match.webm')
+  const file = readFileSync((await download.path())!)
+  expect(file.length).toBeGreaterThan(1000)
+  expect(Array.from(file.subarray(0, 4))).toEqual([0x1a, 0x45, 0xdf, 0xa3])
+
+  await page.addInitScript(() => {
+    // @ts-expect-error simulating a browser without WebCodecs
+    delete window.VideoEncoder
+  })
+  await play(page)
+  await expect(page.getByRole('button', { name: 'Save video' })).toHaveCount(0)
+})
