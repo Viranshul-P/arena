@@ -86,6 +86,40 @@ test('a beginner can follow the TRY THIS comment in the editor', async ({ page }
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('arena.code')!))).not.toContain('// const food')
 })
 
+test('the keys drive the player, and leave the editor alone', async ({ page }) => {
+  await play(page)
+  const turn = page.getByRole('slider', { name: 'Turn' })
+  const pause = page.getByRole('button', { name: 'Pause', exact: true })
+  const start = page.getByRole('button', { name: 'Play', exact: true })
+
+  // A space typed in the editor is text, not a command.
+  await expect(pause).toBeVisible()
+  await page.locator('.monaco').getByText('TRY THIS').click()
+  await page.keyboard.press('End')
+  await page.keyboard.press('Space')
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('arena.code') ?? '')).toMatch(/next two lines\. (\\r)?\\n/)
+  await expect(pause).toBeVisible()
+
+  await page.getByRole('img', { name: /Snake Royale match/ }).click()
+  await page.keyboard.press('Space')
+  await expect(start).toBeVisible()
+  // From the slider too, where the browser's own arrows must not add a second step.
+  await turn.fill('0')
+  await turn.focus()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await expect(turn).toHaveValue('2')
+  await page.keyboard.press('ArrowLeft')
+  await expect(turn).toHaveValue('1')
+  await page.keyboard.press('Space')
+  await expect(pause).toBeVisible()
+
+  // On a button, Space presses that button and does not also pause.
+  await page.getByRole('button', { name: /Change speed/ }).press('Space')
+  await expect(page.getByRole('button', { name: /Speed 2 times/ })).toBeVisible()
+  await expect(pause).toBeVisible()
+})
+
 test('replay files open, and edited ones are refused', async ({ page }) => {
   await play(page)
   const file = await saveReplay(page)
