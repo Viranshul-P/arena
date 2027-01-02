@@ -1,46 +1,45 @@
 import { Hono } from 'hono'
-import { currentUser, requireUser } from './auth.ts'
-import { Problem, type App, type Env } from './env.ts'
+import { currentUser, devLoginAllowed, requireUser } from './auth.ts'
+import { Problem, type App, type Ctx, type Env } from './env.ts'
 import { latestSeason } from './tables.ts'
 import type { CollegeRow } from './types.ts'
 
 export const TOP_N_PLAYERS = 5
 export const MIN_ACTIVE_PLAYERS = 3
 export const VERIFICATION_TTL_MS = 15 * 60 * 1000
-export const DEFAULT_ACADEMIC_DOMAINS = ['.edu', '.ac.in', '.ac.uk', '.edu.au']
+export const RESEND_COOLDOWN_MS = 60 * 1000
+export const HOURLY_WINDOW_MS = 60 * 60 * 1000
+export const MAX_REQUESTS_PER_HOUR = 3
+export const MAX_WRONG_ATTEMPTS = 5
 
 export type Mailer = (to: string, code: string, collegeName: string) => Promise<void>
 
-const defaultMailer: Mailer = async () => {
-  // No-op default transport: raw email is never logged or persisted.
+const consoleMailer: Mailer = async (to, code, collegeName) => {
+  console.info(`[dev-mailer] College verification code for ${collegeName} (${to}): ${code}`)
 }
 
-/** Checks whether an email address belongs to an allowlisted academic domain. */
-export function isAcademicEmail(email: string, configured?: string): boolean {
+/** Checks whether an email address strictly matches the college's email_domain. */
+export function isCollegeEmail(email: string, collegeDomain: string): boolean {
   const trimmed = email.trim().toLowerCase()
   const at = trimmed.lastIndexOf('@')
-  if (at <= 0 || at === trimmed.length - 1) return false
+  if (at <= 0 || at === trimmed.length - 1 || /\s/.test(trimmed)) return false
   const domain = trimmed.slice(at + 1)
-  if (!domain.includes('.') || /\s/.test(trimmed)) return false
-  const allowlist = configured
-    ? configured
-        .split(',')
-        .map((d) => d.trim().toLowerCase())
-        .filter(Boolean)
-    : DEFAULT_ACADEMIC_DOMAINS
-  return allowlist.some((suffix) => domain.endsWith(suffix) && domain.length > suffix.length)
+  const target = collegeDomain.trim().toLowerCase()
+  return domain === target || domain.endsWith(`.${target}`)
 }
 
-/** Computes SHA-256 hex digest of code + college_id + user_id + expires_at. */
-export async function hashVerificationCode(
-  code: string,
-  collegeId: number,
-  userId: number,
-  expiresAt: number,
-): Promise<string> {
-  const payload = `${code}:${collegeId}:${userId}:${expiresAt}`
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload))
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
+/** Computes keyed HMAC-SHA256 hex digest using a server secret. */
+export async function hmacSha256(secret: string, message: string): Promise<string> {
+  const enc = new TextEncoder()
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(message))
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+function getHmacSecret(c: Ctx): string {
+  const secret = c.env.COLLEGE_EMAIL_HMAC_SECRET || (devLoginAllowed(c) ? 'dev-college-hmac-secret' : '')
+  if (!secret) throw new Problem(503, 'College email verification is not configured on this server')
+  return secret
 }
 
 /** Scores colleges by the average of their top N active players, requiring a minimum active count. */
@@ -71,14 +70,16 @@ export function scoreColleges(
 }
 
 async function findCollege(env: Env, code: string) {
-  const college = await env.DB.prepare("SELECT id, code, name FROM leagues WHERE code = ? AND kind = 'college'")
+  const college = await env.DB.prepare(
+    "SELECT id, code, name, email_domain FROM leagues WHERE code = ? AND kind = 'college'",
+  )
     .bind(code)
-    .first<{ id: number; code: string; name: string }>()
-  if (!college) throw new Problem(404, 'That college league does not exist')
-  return college
+    .first<{ id: number; code: string; name: string; email_domain: string | null }>()
+  if (!college || !college.email_domain) throw new Problem(404, 'That college league does not exist')
+  return { id: college.id, code: college.code, name: college.name, emailDomain: college.email_domain }
 }
 
-export function createCollegeRoutes(mailer: Mailer = defaultMailer) {
+export function createCollegeRoutes(mailer?: Mailer) {
   const app = new Hono<App>()
 
   app.get('/colleges', async (c) => {
@@ -116,31 +117,68 @@ export function createCollegeRoutes(mailer: Mailer = defaultMailer) {
 
   app.post('/colleges/:code/verify/start', async (c) => {
     const user = await requireUser(c)
+    const activeMailer = mailer ?? (devLoginAllowed(c) ? consoleMailer : null)
+    if (!activeMailer) {
+      throw new Problem(503, 'College email verification is not configured on this server')
+    }
+    const secret = getHmacSecret(c)
     const college = await findCollege(c.env, c.req.param('code'))
     const { email } = await c.req.json<{ email?: unknown }>()
-    if (typeof email !== 'string' || !isAcademicEmail(email, c.env.ACADEMIC_DOMAINS)) {
-      throw new Problem(400, 'Please enter a valid academic email address (e.g. .edu or .ac.in)')
+    if (typeof email !== 'string' || !isCollegeEmail(email, college.emailDomain)) {
+      throw new Problem(400, `Please enter a valid @${college.emailDomain} email address`)
     }
 
+    const now = Date.now()
+    const existing = await c.env.DB.prepare(
+      'SELECT last_sent_at, hour_window_start, hour_count FROM college_verifications WHERE user_id = ? AND college_id = ?',
+    )
+      .bind(user.id, college.id)
+      .first<{ last_sent_at: number; hour_window_start: number; hour_count: number }>()
+
+    let hourWindowStart = now
+    let hourCount = 1
+    if (existing) {
+      if (now - existing.last_sent_at < RESEND_COOLDOWN_MS) {
+        throw new Problem(429, 'Please wait 60 seconds before requesting another verification code')
+      }
+      if (now - existing.hour_window_start < HOURLY_WINDOW_MS) {
+        if (existing.hour_count >= MAX_REQUESTS_PER_HOUR) {
+          throw new Problem(429, 'Too many verification requests. Please try again in an hour')
+        }
+        hourWindowStart = existing.hour_window_start
+        hourCount = existing.hour_count + 1
+      }
+    }
+
+    const normalizedEmail = email.trim().toLowerCase()
+    const emailHmac = await hmacSha256(secret, `email:${college.id}:${normalizedEmail}`)
     const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0]! % 900000))
-    const expiresAt = Date.now() + VERIFICATION_TTL_MS
-    const codeHash = await hashVerificationCode(code, college.id, user.id, expiresAt)
+    const expiresAt = now + VERIFICATION_TTL_MS
+    const codeHash = await hmacSha256(secret, `code:${code}:${college.id}:${user.id}:${expiresAt}`)
 
     await c.env.DB.prepare(
-      `INSERT INTO college_verifications (user_id, college_id, code_hash, expires_at)
-       VALUES (?1, ?2, ?3, ?4)
-       ON CONFLICT (user_id, college_id) DO UPDATE SET code_hash = ?3, expires_at = ?4`,
+      `INSERT INTO college_verifications (user_id, college_id, code_hash, email_hmac, expires_at, attempts, last_sent_at, hour_window_start, hour_count)
+       VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7, ?8)
+       ON CONFLICT (user_id, college_id) DO UPDATE SET
+         code_hash = ?3,
+         email_hmac = ?4,
+         expires_at = ?5,
+         attempts = 0,
+         last_sent_at = ?6,
+         hour_window_start = ?7,
+         hour_count = ?8`,
     )
-      .bind(user.id, college.id, codeHash, expiresAt)
+      .bind(user.id, college.id, codeHash, emailHmac, expiresAt, now, hourWindowStart, hourCount)
       .run()
 
     // Send code and discard raw email immediately.
-    await mailer(email.trim(), code, college.name)
+    await activeMailer(normalizedEmail, code, college.name)
     return c.json({ ok: true, expiresAt })
   })
 
   app.post('/colleges/:code/verify/confirm', async (c) => {
     const user = await requireUser(c)
+    const secret = getHmacSecret(c)
     const college = await findCollege(c.env, c.req.param('code'))
     const { code } = await c.req.json<{ code?: unknown }>()
     if (typeof code !== 'string' || code.trim() === '') {
@@ -148,10 +186,10 @@ export function createCollegeRoutes(mailer: Mailer = defaultMailer) {
     }
 
     const row = await c.env.DB.prepare(
-      'SELECT code_hash, expires_at FROM college_verifications WHERE user_id = ? AND college_id = ?',
+      'SELECT code_hash, email_hmac, expires_at, attempts FROM college_verifications WHERE user_id = ? AND college_id = ?',
     )
       .bind(user.id, college.id)
-      .first<{ code_hash: string; expires_at: number }>()
+      .first<{ code_hash: string; email_hmac: string; expires_at: number; attempts: number }>()
 
     if (!row) {
       throw new Problem(400, 'No pending verification found. Request a new code')
@@ -164,13 +202,39 @@ export function createCollegeRoutes(mailer: Mailer = defaultMailer) {
       throw new Problem(400, 'Verification code has expired. Request a new code')
     }
 
-    const expectedHash = await hashVerificationCode(code.trim(), college.id, user.id, row.expires_at)
+    const expectedHash = await hmacSha256(secret, `code:${code.trim()}:${college.id}:${user.id}:${row.expires_at}`)
     if (expectedHash !== row.code_hash) {
+      const nextAttempts = row.attempts + 1
+      if (nextAttempts >= MAX_WRONG_ATTEMPTS) {
+        await c.env.DB.prepare('DELETE FROM college_verifications WHERE user_id = ? AND college_id = ?')
+          .bind(user.id, college.id)
+          .run()
+        throw new Problem(403, 'Too many wrong attempts. Request a new verification code')
+      }
+      await c.env.DB.prepare('UPDATE college_verifications SET attempts = ? WHERE user_id = ? AND college_id = ?')
+        .bind(nextAttempts, user.id, college.id)
+        .run()
       throw new Problem(403, 'Invalid verification code')
     }
 
+    const existingOwner = await c.env.DB.prepare(
+      'SELECT user_id FROM league_members WHERE league_id = ? AND email_hmac = ?',
+    )
+      .bind(college.id, row.email_hmac)
+      .first<{ user_id: number }>()
+
+    if (existingOwner && existingOwner.user_id !== user.id) {
+      await c.env.DB.prepare('DELETE FROM college_verifications WHERE user_id = ? AND college_id = ?')
+        .bind(user.id, college.id)
+        .run()
+      throw new Problem(409, 'This email is already verified with another account')
+    }
+
     await c.env.DB.batch([
-      c.env.DB.prepare('INSERT OR IGNORE INTO league_members (league_id, user_id) VALUES (?, ?)').bind(college.id, user.id),
+      c.env.DB.prepare(
+        `INSERT INTO league_members (league_id, user_id, email_hmac) VALUES (?1, ?2, ?3)
+         ON CONFLICT (league_id, user_id) DO UPDATE SET email_hmac = ?3`,
+      ).bind(college.id, user.id, row.email_hmac),
       c.env.DB.prepare('DELETE FROM college_verifications WHERE user_id = ? AND college_id = ?').bind(user.id, college.id),
     ])
 

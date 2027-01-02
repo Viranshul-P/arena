@@ -112,6 +112,7 @@ players.post('/me/delete', async (c) => {
       "UPDATE users SET kind = 'deleted', github_id = NULL, login = ?2, name = 'Deleted player' WHERE id = ?1",
     ).bind(user.id, `deleted.${user.id}`),
     c.env.DB.prepare('DELETE FROM league_members WHERE user_id = ?').bind(user.id),
+    c.env.DB.prepare('DELETE FROM college_verifications WHERE user_id = ?').bind(user.id),
     c.env.DB.prepare(
       `UPDATE leagues SET owner_id = (SELECT user_id FROM league_members WHERE league_id = leagues.id ORDER BY user_id LIMIT 1)
        WHERE owner_id = ?1 AND EXISTS (SELECT 1 FROM league_members WHERE league_id = leagues.id)`,
